@@ -481,32 +481,51 @@ export function AuditGrid({
                         </td>
 
                         <td className="px-1 py-1">
-                          {needsReview ? (
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  aria-label={`Revisar auditoria da nota ${row.nota || row.id}`}
-                                  className="inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
-                                >
-                                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-                                  <span>Revisar</span>
-                                  <span className="font-mono text-slate-500">{row.flags.length}</span>
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent className="space-y-3 text-xs">
-                                <div className="space-y-0.5 border-b border-slate-200 pb-2">
-                                  <p className="font-medium text-slate-900">
-                                    Nota {row.nota || '—'}
-                                    {row.numeroCompleto && row.numeroCompleto !== row.nota
-                                      ? ` (${row.numeroCompleto})`
-                                      : ''}
-                                  </p>
-                                  <p className="truncate text-slate-500">
-                                    Arquivo: {row.arquivo || 'Linha manual'}
-                                  </p>
-                                </div>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={
+                                  needsReview
+                                    ? `Revisar auditoria da nota ${row.nota || row.id}`
+                                    : `Conferir auditoria da nota ${row.nota || row.id}`
+                                }
+                                className={cn(
+                                  'inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20',
+                                  needsReview ? 'font-medium text-slate-800' : 'text-slate-500',
+                                )}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    'h-2 w-2 shrink-0 rounded-full',
+                                    needsReview ? 'bg-amber-500' : 'bg-emerald-500',
+                                  )}
+                                />
+                                {needsReview ? (
+                                  <>
+                                    <span>Revisar</span>
+                                    <span className="font-mono text-slate-500">{row.flags.length}</span>
+                                  </>
+                                ) : (
+                                  <span>OK</span>
+                                )}
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent className="space-y-3 text-xs">
+                              <div className="space-y-0.5 border-b border-slate-200 pb-2">
+                                <p className="font-medium text-slate-900">
+                                  Nota {row.nota || '—'}
+                                  {row.numeroCompleto && row.numeroCompleto !== row.nota
+                                    ? ` (${row.numeroCompleto})`
+                                    : ''}
+                                </p>
+                                <p className="truncate text-slate-500">
+                                  Arquivo: {row.arquivo || 'Linha manual'}
+                                </p>
+                              </div>
 
+                              {row.flags.length > 0 && (
                                 <ul className="space-y-1.5">
                                   {row.flags.map((flag) => {
                                     const info = FLAG_DETAILS[flag];
@@ -521,28 +540,23 @@ export function AuditGrid({
                                     );
                                   })}
                                 </ul>
+                              )}
 
-                                {row.invalidCpfs && row.invalidCpfs.length > 0 && (
-                                  <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
-                                    <span className="font-medium">CPFs inválidos: </span>
-                                    <span>{row.invalidCpfs.join(', ')}</span>
-                                  </div>
-                                )}
-
-                                <div className="space-y-1">
-                                  <p className="font-medium text-slate-700">Discriminação original</p>
-                                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
-                                    {row.discriminacao || '(sem discriminação)'}
-                                  </pre>
+                              {row.invalidCpfs && row.invalidCpfs.length > 0 && (
+                                <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
+                                  <span className="font-medium">CPFs inválidos: </span>
+                                  <span>{row.invalidCpfs.join(', ')}</span>
                                 </div>
-                              </PopoverContent>
-                            </Popover>
-                          ) : (
-                            <span className="inline-flex items-center gap-2 px-2 py-1 text-xs whitespace-nowrap text-slate-500">
-                              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-                              OK
-                            </span>
-                          )}
+                              )}
+
+                              <div className="space-y-1">
+                                <p className="font-medium text-slate-700">Discriminação original</p>
+                                <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
+                                  {row.discriminacao || '(sem discriminação)'}
+                                </pre>
+                              </div>
+                            </PopoverContent>
+                          </Popover>
                         </td>
 
                         <td className="px-1 py-1 text-center">
