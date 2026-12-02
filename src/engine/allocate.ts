@@ -20,6 +20,7 @@ function makeTitularRow(
   idx: number,
   valorTitularCents: number,
   flags: Flag[],
+  invalidCpfs?: string[],
 ): DmedRow {
   return {
     id: `${doc.fileName}:${doc.numeroCompleto}:${idx}`,
@@ -31,7 +32,30 @@ function makeTitularRow(
     flags: dedupeFlags(flags),
     discriminacao: doc.discriminacao,
     arquivo: doc.fileName,
+    ...(invalidCpfs && invalidCpfs.length > 0 ? { invalidCpfs } : {}),
   };
+}
+
+function attachTitularAlerts(
+  rows: DmedRow[],
+  titularFlags: Flag[],
+  titularInvalidCpfs?: string[],
+): DmedRow[] {
+  if (titularFlags.length === 0 && (!titularInvalidCpfs || titularInvalidCpfs.length === 0)) {
+    return rows;
+  }
+  const targetIdx = rows.findIndex((r) => !r.nomeDependente);
+  const idx = targetIdx >= 0 ? targetIdx : 0;
+  const target = rows[idx];
+  const mergedInvalid = Array.from(
+    new Set([...(target.invalidCpfs ?? []), ...(titularInvalidCpfs ?? [])]),
+  );
+  rows[idx] = {
+    ...target,
+    flags: dedupeFlags([...target.flags, ...titularFlags]),
+    ...(mergedInvalid.length > 0 ? { invalidCpfs: mergedInvalid } : {}),
+  };
+  return rows;
 }
 
 function makeDependentRow(
@@ -85,9 +109,11 @@ export function allocateNfse(
   const cpfTitular = doc.tomador.doc ? formatCpf(doc.tomador.doc) : '';
   const total = doc.valorTotalCents;
   const deps = parsed.dependentes;
+  const titularAlerts = parsed.titularFlags ?? [];
+  const titularInvalidCpfs = parsed.titularInvalidCpfs;
 
   if (deps.length === 0) {
-    return [makeTitularRow(doc, cpfTitular, 0, total, [])];
+    return [makeTitularRow(doc, cpfTitular, 0, total, titularAlerts, titularInvalidCpfs)];
   }
 
   const definedSum = deps.reduce((sum, dep) => sum + (dep.valorCents ?? 0), 0);
@@ -99,19 +125,27 @@ export function allocateNfse(
       const flags: Flag[] = overflow
         ? ['valor_total_atribuido', 'soma_excede_total']
         : ['valor_total_atribuido'];
-      return [makeDependentRow(doc, cpfTitular, 0, deps[0], total, flags)];
+      return attachTitularAlerts(
+        [makeDependentRow(doc, cpfTitular, 0, deps[0], total, flags)],
+        titularAlerts,
+        titularInvalidCpfs,
+      );
     }
 
     if (!overflow && settings.dividirMultiplosDependentes) {
       if (haveSameService(deps)) {
-        return splitEqually(doc, cpfTitular, deps, total);
+        return attachTitularAlerts(
+          splitEqually(doc, cpfTitular, deps, total),
+          titularAlerts,
+          titularInvalidCpfs,
+        );
       }
       const flags: Flag[] = ['multiplos_sem_valor', 'consultar_emitente'];
       const rows: DmedRow[] = [makeTitularRow(doc, cpfTitular, 0, total, flags)];
       deps.forEach((dep, i) => {
         rows.push(makeDependentRow(doc, cpfTitular, i + 1, dep, undefined, flags));
       });
-      return rows;
+      return attachTitularAlerts(rows, titularAlerts, titularInvalidCpfs);
     }
 
     const flags: Flag[] = overflow
@@ -121,7 +155,7 @@ export function allocateNfse(
     deps.forEach((dep, i) => {
       rows.push(makeDependentRow(doc, cpfTitular, i + 1, dep, undefined, flags));
     });
-    return rows;
+    return attachTitularAlerts(rows, titularAlerts, titularInvalidCpfs);
   }
 
   const allHaveValues = withValueCount === deps.length;
@@ -137,5 +171,5 @@ export function allocateNfse(
     rows.push(makeTitularRow(doc, cpfTitular, rows.length, diff, titularDiffFlags));
   }
 
-  return rows;
+  return attachTitularAlerts(rows, titularAlerts, titularInvalidCpfs);
 }

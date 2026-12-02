@@ -105,7 +105,7 @@ export function processBatchInputs(
   let valorTotalCents = 0;
 
   for (const doc of valid) {
-    const parsedDisc = parseDiscriminacao(doc.discriminacao, doc.tomador.nome);
+    const parsedDisc = parseDiscriminacao(doc.discriminacao, doc.tomador.nome, doc.tomador.doc);
     rows.push(...allocateNfse(doc, parsedDisc, settings));
     valorTotalCents += doc.valorTotalCents;
   }

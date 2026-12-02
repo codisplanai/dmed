@@ -17,7 +17,8 @@ export type Flag =
   | 'valores_parciais'
   | 'soma_excede_total'
   | 'rateio_igual'
-  | 'consultar_emitente';
+  | 'consultar_emitente'
+  | 'evidencia_nao_vinculada';
 
 export interface NfseDoc {
   fileName: string;
@@ -51,6 +52,8 @@ export interface ExtractedDependent {
 export interface DiscriminacaoResult {
   titularValorCents?: number;
   dependentes: ExtractedDependent[];
+  titularFlags?: Flag[];
+  titularInvalidCpfs?: string[];
 }
 
 export interface DmedRow {

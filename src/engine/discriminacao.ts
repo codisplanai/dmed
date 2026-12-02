@@ -1,4 +1,4 @@
-import { formatCpf, isValidCpf, normalizeAsciiUpper, parseBrDate, parseBrMoneyCents } from './br';
+import { digitsOnly, formatCpf, isValidCpf, normalizeAsciiUpper, parseBrDate, parseBrMoneyCents } from './br';
 import type { DiscriminacaoResult, ExtractedDependent, Flag } from './types';
 
 interface MappedLine {
@@ -12,10 +12,12 @@ interface SegmentBoundary {
   asciiOffset: number;
   owner: 'titular' | 'dependent';
   nome?: string;
+  explicitTitular?: boolean;
 }
 
 interface ExtractedName {
   nome: string;
+  startAscii: number;
   rawEndAscii: number;
   wordCount: number;
   hasTrailingConnector: boolean;
@@ -23,6 +25,7 @@ interface ExtractedName {
 
 interface BlockFields {
   cpf?: string;
+  validCpfs: string[];
   nascimento?: string;
   valorCents?: number;
   invalidCpfs: string[];
@@ -38,27 +41,34 @@ const EXPLICIT_MARKER_RE = new RegExp(
     `(?<titular>\\b(?:(?:ATENDIMENTO\\s+(?:PARA|DE|A)[.,:\\s-]+|CONSULTA\\s*-[.,:\\s-]*|PARA[.,:\\s-]+)(?:(?:O|A)\\b[.,:\\s-]+)?(?:TOMADOR(?:A)?|TITULAR)\\b|(?:TOMADOR(?:A)?|TITULAR)\\s*[:\\-]|(?<!\\bD[AO]\\s)(?:(?:O|A)[.,:\\s-]+)?TOMADOR(?:A)?\\b)[.,:\\s-]*)`,
     `(?<atendimento>\\bATENDIMENTO\\s+(?:PARA|DE|A)${ROLE_OR_SEP_TAIL})`,
     `(?<consulta>\\bCONSULTA\\s*-[.,:\\s-]*(?:(?:O|A|OS|AS)\\b[.,:\\s-]+)?(?:(?:${PERSON_NOUNS})\\b[.,:\\s-]*)?)`,
-    `(?<label>\\b(?:PACIENTE|DEPENDENTE|DEP|BENEFICIARI[OA])\\s*[:\\-][.,:\\s-]*)`,
+    `(?<label>\\b(?:PACIENTE|DEPENDENTE|DEP|BENEFICIARI[OA]|ATENDID[OA]|FILH[OA]|MENOR|REALIZAD[OA]S?\\s+(?:POR|EM|PARA))\\s*[:\\-][.,:\\s-]*)`,
+    `(?<favor>\\b(?:EM|A)\\s+FAVOR\\s+D[EOA]S?${ROLE_OR_SEP_TAIL})`,
     `(?<para>\\bPARA${ROLE_OR_SEP_TAIL})`,
   ].join('|'),
   'g',
 );
 
 const LINE_START_TRIGGER_RE =
-  /^[ ,:(-]*(?:(?:D\/?N|NASC(?:ID[OA](?:\([OA]\))?|\w*)|CPF)\b|D\.N\.?(?![A-Z]))/;
+  /^[ ,:(-]*(?:(?:D\/?N|NASC(?:ID[OA](?:\([OA]\))?|\w*)|CPF)\b|D\.N\.?(?![A-Z])|\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d))/;
+
+const REVERSE_ANCHOR_RE =
+  /\b(?:D\/?N|NASC(?:ID[OA](?:\([OA]\))?|\w*)|CPF)\b|\bD\.N\.?(?![A-Z])|(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/g;
 
 const PROF_PREFIX_RE =
   /(?:\*?\b(?:DR|DRA|COM|MEDICO|MEDICA|PEDIATRA|GASTROPEDIATRA|DOUTOR|DOUTORA|CRO|CRP)\b|\bMEDICO\(A\))/;
+
+const IMMEDIATE_PROF_PREFIX_RE =
+  /(?:(?:\*?\b(?:DR|DRA|DOUTOR|DOUTORA|COM|GASTROPEDIATRA|CRO|CRP)\b|\bMEDICO\(A\)|(?<!\b(?:CONSULTA|ATENDIMENTO|SERVICO|SERVICOS|CLINICA|EXAME)\s)\b(?:MEDICO|MEDICA|PEDIATRA)\b)[.\s]*|\bPRESTAD[OA]S?\s+POR[\s:.-]*)$/;
 
 const COUNCIL_TERM_RE = /\b(?:CRM|RQE|RQN|CRO|CRP)\b/;
 const COUNCIL_SAFE_BREAK_RE =
   /(?:\b(?:DN|D\/N|NASC\w*|CPF|CONSULTA|COM)\b|\bD\.N\.?(?![A-Z])|R\s?\$)/;
 
 export const CPF_RE =
-  /\bCPF\b[.: \t-]*(\d(?:[ \t.-]?\d){10})(?!\d)|(?<!\d)(\d{3}\.\d{3}\.\d{3}-\d{2})(?!\d)/gi;
+  /\bCPF\b[.: \t\n-]*(\d(?:[ \t.-]?\d){10})(?!\d)|(?<!\d)(\d{3}\.\d{3}\.\d{3}-\d{2})(?!\d)/gi;
 
 export const DN_RE =
-  /\b(?:D\/?N|D\.N\.|NASC(?:ID[OA](?:\([OA]\))?|\w*)(?:\s+EM)?)[.: \t-]*(\d{1,2}[\/\-.]\d{1,2}[\/\-.](?:\d{4}|\d{2}))(?![\d\/.-])/gi;
+  /\b(?:D\/?N|D\.N\.|NASC(?:ID[OA](?:\([OA]\))?|\w*)(?:\s+EM)?)[.: \t\n-]*(\d{1,2}[\/\-.]\d{1,2}[\/\-.](?:\d{4}|\d{2}))(?![\d\/.-])/gi;
 
 export const GENERIC_DATE_RE = /(?<!\d)\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}(?!\d)/g;
 export const COUNCIL_SPAN_RE =
@@ -132,6 +142,19 @@ const NON_NAME_TERMS = new Set([
   'SERVICOS',
   'MEDICO',
   'MEDICA',
+  'MEDICOS',
+  'MEDICAS',
+  'PRESTADO',
+  'PRESTADOS',
+  'PRESTADA',
+  'PRESTADAS',
+  'REALIZADO',
+  'REALIZADOS',
+  'REALIZADA',
+  'REALIZADAS',
+  'FAVOR',
+  'ATENDIDO',
+  'ATENDIDA',
   'PEDIATRA',
   'PEDIATRIA',
   'PEDIATRICO',
@@ -372,10 +395,93 @@ function extractNameAt(line: MappedLine, startAscii: number): ExtractedName | nu
 
   return {
     nome,
+    startAscii: first.start,
     rawEndAscii: last.end,
     wordCount: tokens.length,
     hasTrailingConnector,
   };
+}
+
+/** Extract a person name immediately preceding an anchor (CPF/DN) within [minAscii, anchorAscii). */
+function extractNameBefore(
+  line: MappedLine,
+  minAscii: number,
+  anchorAscii: number,
+): ExtractedName | null {
+  const s = line.ascii;
+  let end = anchorAscii;
+  while (end > minAscii && /[ ,:(\/.-]/.test(s[end - 1])) {
+    end--;
+  }
+  if (end <= minAscii) {
+    return null;
+  }
+
+  const tokens: Array<{ text: string; start: number; end: number }> = [];
+  let pos = end;
+  while (pos > minAscii) {
+    let start = pos;
+    while (start > minAscii && /[A-Z'’-]/.test(s[start - 1])) {
+      start--;
+    }
+    const word = s.slice(start, pos);
+    if (!/^[A-Z]+(?:['’-][A-Z]+)*$/.test(word) || NON_NAME_TERMS.has(word)) {
+      break;
+    }
+
+    tokens.unshift({ text: word, start, end: pos });
+    pos = start;
+
+    if (pos > minAscii && s[pos - 1] === ' ') {
+      pos--;
+    } else {
+      break;
+    }
+  }
+
+  while (tokens.length > 0 && LEADING_ARTICLES.has(tokens[0].text)) {
+    tokens.shift();
+  }
+
+  let hasTrailingConnector = false;
+  while (tokens.length > 0 && TRAILING_CONNECTORS.has(tokens[tokens.length - 1].text)) {
+    tokens.pop();
+    hasTrailingConnector = true;
+  }
+
+  if (tokens.length === 0) {
+    return null;
+  }
+  if (!tokens.some((t) => t.text.replace(/[^A-Z]/g, '').length >= 2)) {
+    return null;
+  }
+
+  const first = tokens[0];
+  const last = tokens[tokens.length - 1];
+  const nome = line.orig.slice(line.toOrig[first.start], line.toOrig[last.end]).trim();
+  if (!nome) {
+    return null;
+  }
+
+  return {
+    nome,
+    startAscii: first.start,
+    rawEndAscii: last.end,
+    wordCount: tokens.length,
+    hasTrailingConnector,
+  };
+}
+
+function hasTrailingCouncilTerm(line: MappedLine, nameEndAscii: number): boolean {
+  const after = line.ascii.slice(nameEndAscii, nameEndAscii + 40);
+  const councilMatch = after.match(COUNCIL_TERM_RE);
+  if (councilMatch && councilMatch.index !== undefined) {
+    const between = after.slice(0, councilMatch.index);
+    if (!COUNCIL_SAFE_BREAK_RE.test(between)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isProfessionalCandidate(
@@ -388,17 +494,49 @@ function isProfessionalCandidate(
   if (PROF_PREFIX_RE.test(prefix)) {
     return true;
   }
+  return hasTrailingCouncilTerm(line, nameEndAscii);
+}
 
-  const after = line.ascii.slice(nameEndAscii, nameEndAscii + 40);
-  const councilMatch = after.match(COUNCIL_TERM_RE);
-  if (councilMatch && councilMatch.index !== undefined) {
-    const between = after.slice(0, councilMatch.index);
-    if (!COUNCIL_SAFE_BREAK_RE.test(between)) {
-      return true;
-    }
+function isReverseAnchoredProfessional(line: MappedLine, candidate: ExtractedName): boolean {
+  return (
+    IMMEDIATE_PROF_PREFIX_RE.test(line.ascii.slice(0, candidate.startAscii)) ||
+    hasTrailingCouncilTerm(line, candidate.rawEndAscii)
+  );
+}
+
+function findReverseAnchorBoundaries(
+  line: MappedLine,
+  lineIdx: number,
+  gapStart: number,
+  gapEnd: number,
+  normTomador: string,
+): SegmentBoundary[] {
+  const boundaries: SegmentBoundary[] = [];
+  if (gapEnd <= gapStart) {
+    return boundaries;
   }
 
-  return false;
+  let windowStart = gapStart;
+  REVERSE_ANCHOR_RE.lastIndex = gapStart;
+  let anchorMatch: RegExpExecArray | null;
+  while ((anchorMatch = REVERSE_ANCHOR_RE.exec(line.ascii)) !== null) {
+    if (anchorMatch.index >= gapEnd) {
+      break;
+    }
+    const candidate = extractNameBefore(line, windowStart, anchorMatch.index);
+    if (
+      candidate &&
+      candidate.wordCount >= 2 &&
+      !candidate.hasTrailingConnector &&
+      !isReverseAnchoredProfessional(line, candidate)
+    ) {
+      boundaries.push(createPatientBoundary(lineIdx, candidate.startAscii, candidate.nome, normTomador));
+    }
+    windowStart = anchorMatch.index + anchorMatch[0].length;
+    REVERSE_ANCHOR_RE.lastIndex = windowStart;
+  }
+
+  return boundaries;
 }
 
 function createPatientBoundary(
@@ -429,22 +567,9 @@ function findLineBoundaries(
   while (cursor < line.ascii.length) {
     EXPLICIT_MARKER_RE.lastIndex = cursor;
     const match = EXPLICIT_MARKER_RE.exec(line.ascii);
-    const matchIndex = match?.index ?? -1;
+    const gapEnd = match ? match.index : line.ascii.length;
 
-    if (cursor === 0 && matchIndex !== 0) {
-      const candidate = extractNameAt(line, 0);
-      if (
-        candidate &&
-        candidate.wordCount >= 2 &&
-        !candidate.hasTrailingConnector &&
-        LINE_START_TRIGGER_RE.test(line.ascii.slice(candidate.rawEndAscii)) &&
-        !isProfessionalCandidate(line, 0, 0, candidate.rawEndAscii)
-      ) {
-        boundaries.push(createPatientBoundary(lineIdx, 0, candidate.nome, normTomador));
-        cursor = candidate.rawEndAscii;
-        continue;
-      }
-    }
+    boundaries.push(...findReverseAnchorBoundaries(line, lineIdx, cursor, gapEnd, normTomador));
 
     if (!match || !match.groups) {
       break;
@@ -454,8 +579,14 @@ function findLineBoundaries(
     const markerEnd = markerStart + match[0].length;
 
     if (match.groups.titular) {
-      boundaries.push({ lineIdx, asciiOffset: markerStart, owner: 'titular' });
-      cursor = markerEnd;
+      boundaries.push({
+        lineIdx,
+        asciiOffset: markerStart,
+        owner: 'titular',
+        explicitTitular: true,
+      });
+      const titularName = extractNameAt(line, markerEnd);
+      cursor = titularName ? titularName.rawEndAscii : markerEnd;
       continue;
     }
 
@@ -505,12 +636,37 @@ function findLineBoundaries(
 function segmentBlocks(
   lines: MappedLine[],
   normTomador: string,
-): Array<{ owner: 'titular' | 'dependent'; nome?: string; text: string }> {
+): Array<{ owner: 'titular' | 'dependent'; nome?: string; text: string; explicitTitular?: boolean }> {
   const boundaries: SegmentBoundary[] = [];
+  const lineHasBoundary = new Set<number>();
   for (let i = 0; i < lines.length; i++) {
     const { boundaries: lineBounds, skipNextLine } = findLineBoundaries(lines, i, normTomador);
-    boundaries.push(...lineBounds);
+    if (
+      lineBounds.length === 0 &&
+      i > 0 &&
+      !lineHasBoundary.has(i - 1) &&
+      LINE_START_TRIGGER_RE.test(lines[i].ascii)
+    ) {
+      const prevLine = lines[i - 1];
+      const candidate = extractNameBefore(prevLine, 0, prevLine.ascii.length);
+      if (
+        candidate &&
+        candidate.wordCount >= 2 &&
+        !candidate.hasTrailingConnector &&
+        !isReverseAnchoredProfessional(prevLine, candidate)
+      ) {
+        boundaries.push(
+          createPatientBoundary(i - 1, candidate.startAscii, candidate.nome, normTomador),
+        );
+        lineHasBoundary.add(i - 1);
+      }
+    }
+    if (lineBounds.length > 0) {
+      boundaries.push(...lineBounds);
+      lineHasBoundary.add(i);
+    }
     if (skipNextLine) {
+      lineHasBoundary.add(i + 1);
       i++;
     }
   }
@@ -542,7 +698,12 @@ function segmentBlocks(
     ];
   }
 
-  const blocks: Array<{ owner: 'titular' | 'dependent'; nome?: string; text: string }> = [];
+  const blocks: Array<{
+    owner: 'titular' | 'dependent';
+    nome?: string;
+    text: string;
+    explicitTitular?: boolean;
+  }> = [];
   const first = boundaries[0];
   const preambleText = sliceSpan(
     0,
@@ -561,7 +722,12 @@ function segmentBlocks(
     const endLine = next ? next.lineIdx : lines.length - 1;
     const endCol = next ? lines[next.lineIdx].toOrig[next.asciiOffset] : lines[endLine].orig.length;
     const text = sliceSpan(curr.lineIdx, startCol, endLine, endCol);
-    blocks.push({ owner: curr.owner, nome: curr.nome, text });
+    blocks.push({
+      owner: curr.owner,
+      nome: curr.nome,
+      text,
+      ...(curr.explicitTitular ? { explicitTitular: true } : {}),
+    });
   }
 
   return blocks;
@@ -584,6 +750,7 @@ function maskMatches(text: string, chars: string[], regex: RegExp): void {
 function extractBlockFields(text: string): BlockFields {
   const chars = text.split('');
   let cpf: string | undefined;
+  const validCpfs: string[] = [];
   const invalidCpfs: string[] = [];
   const seenInvalid = new Set<string>();
 
@@ -596,8 +763,10 @@ function extractBlockFields(text: string): BlockFields {
       continue;
     }
     if (isValidCpf(rawCpf)) {
+      const formatted = formatCpf(rawCpf);
+      validCpfs.push(formatted);
       if (!cpf) {
-        cpf = formatCpf(rawCpf);
+        cpf = formatted;
       }
     } else if (!seenInvalid.has(rawCpf)) {
       seenInvalid.add(rawCpf);
@@ -637,6 +806,7 @@ function extractBlockFields(text: string): BlockFields {
 
   return {
     cpf,
+    validCpfs,
     nascimento,
     valorCents: hasValor ? valorSum : undefined,
     invalidCpfs,
@@ -703,26 +873,49 @@ function mergeDependent(
 }
 
 /** Parse a free-text NFS-e Discriminacao into titular value and extracted dependents. */
-export function parseDiscriminacao(raw: string, tomadorNome: string): DiscriminacaoResult {
+export function parseDiscriminacao(
+  raw: string,
+  tomadorNome: string,
+  tomadorCpf?: string,
+): DiscriminacaoResult {
   const lines = normalizeLines(raw);
   if (lines.length === 0) {
     return { titularValorCents: undefined, dependentes: [] };
   }
 
   const normTomador = normalizeAsciiUpper(tomadorNome);
+  const tomadorCpfDigits = tomadorCpf ? digitsOnly(tomadorCpf) : '';
+  const normTomadorCpf = tomadorCpfDigits.length === 11 ? tomadorCpfDigits : '';
   const blocks = segmentBlocks(lines, normTomador);
 
   let titularValorSum = 0;
   let hasTitularValor = false;
+  let hasUnlinkedEvidence = false;
+  const titularInvalidCpfs = new Set<string>();
   const dependentByKey = new Map<string, ExtractedDependent>();
 
   for (const block of blocks) {
     const fields = extractBlockFields(block.text);
+    const matchesTomadorCpf =
+      normTomadorCpf !== '' && fields.cpf !== undefined && digitsOnly(fields.cpf) === normTomadorCpf;
 
-    if (block.owner === 'titular' || !block.nome) {
+    if (block.owner === 'titular' || !block.nome || matchesTomadorCpf) {
       if (fields.valorCents !== undefined) {
         titularValorSum += fields.valorCents;
         hasTitularValor = true;
+      }
+      const hasOtherValidCpf = normTomadorCpf
+        ? fields.validCpfs.some((c) => digitsOnly(c) !== normTomadorCpf)
+        : !block.explicitTitular && fields.validCpfs.length > 0;
+      for (const inv of fields.invalidCpfs) {
+        titularInvalidCpfs.add(inv);
+      }
+      if (
+        hasOtherValidCpf ||
+        fields.invalidCpfs.length > 0 ||
+        (!block.explicitTitular && !matchesTomadorCpf && fields.nascimento !== undefined)
+      ) {
+        hasUnlinkedEvidence = true;
       }
       continue;
     }
@@ -736,5 +929,7 @@ export function parseDiscriminacao(raw: string, tomadorNome: string): Discrimina
   return {
     titularValorCents: hasTitularValor ? titularValorSum : undefined,
     dependentes: Array.from(dependentByKey.values()),
+    ...(hasUnlinkedEvidence ? { titularFlags: ['evidencia_nao_vinculada'] as Flag[] } : {}),
+    ...(titularInvalidCpfs.size > 0 ? { titularInvalidCpfs: Array.from(titularInvalidCpfs) } : {}),
   };
 }

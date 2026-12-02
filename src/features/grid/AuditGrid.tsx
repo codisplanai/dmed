@@ -89,6 +89,11 @@ const FLAG_DETAILS: Record<Flag, { label: string; description: string }> = {
     description:
       'Dependentes com serviços diferentes e sem valor individual: confirmar valores com o emitente da nota.',
   },
+  evidencia_nao_vinculada: {
+    label: 'Possível dependente',
+    description:
+      'CPF ou data de nascimento encontrado na discriminação sem dependente vinculado; conferir texto original.',
+  },
 };
 
 function formatMoneyDraft(cents: number | undefined): string {
