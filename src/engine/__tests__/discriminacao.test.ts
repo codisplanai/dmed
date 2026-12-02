@@ -12,14 +12,14 @@ describe('parseDiscriminacao', () => {
 
   it('extracts a single dependent with DN and CPF and no individual value', () => {
     const raw =
-      'VACINA ABRYSVO PARA  A  JOVEM CLARA NUNES ROCHA DN 18/05/1999 CPF 529.982.247-25';
+      'VACINA ABRYSVO PARA  A  JOVEM CLARA NUNES ROCHA DN 15/02/1999 CPF 529.982.247-25';
     const result = parseDiscriminacao(raw, 'ROBERTO ROCHA');
 
     expect(result.titularValorCents).toBeUndefined();
     expect(result.dependentes).toHaveLength(1);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'CLARA NUNES ROCHA',
-      nascimento: '18/05/1999',
+      nascimento: '15/02/1999',
       cpf: '529.982.247-25',
       valorCents: undefined,
       flags: [],
@@ -30,14 +30,14 @@ describe('parseDiscriminacao', () => {
 
   it('excludes professional with CRM/RQN and ignores CRM/RQN numbers as money', () => {
     const raw =
-      'CONSULTA COM GASTROPEDIATRA HELENA COSTA DIAS CRM 13671 E RQN 7523 / 7718\\s\\n\\s\\nPARA O MENOR, PEDRO ALVES LIMA DN 26/12/2019 CPF 111.444.777-35';
+      'CONSULTA COM GASTROPEDIATRA HELENA COSTA DIAS CRM 13671 E RQN 7523 / 7718\\s\\n\\s\\nPARA O MENOR, PEDRO ALVES LIMA DN 15/01/2019 CPF 111.444.777-35';
     const result = parseDiscriminacao(raw, 'ROBERTO ALVES LIMA');
 
     expect(result.titularValorCents).toBeUndefined();
     expect(result.dependentes).toHaveLength(1);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'PEDRO ALVES LIMA',
-      nascimento: '26/12/2019',
+      nascimento: '15/01/2019',
       cpf: '111.444.777-35',
       valorCents: undefined,
       flags: [],
@@ -63,21 +63,21 @@ describe('parseDiscriminacao', () => {
 
   it('extracts two dependents with individual R$ and standalone decimal prices', () => {
     const raw =
-      'VACINA PARA A MENOR ANA LIMA GOTO DN.05/05/2025\\s\\nACWY R$ 500,00\\s\\nPARA A MENOR BIA LIMA GOTO DN.11/03/2016 CPF.529.982.247-25\\s\\nACWY  500,00';
+      'VACINA PARA A MENOR ANA LIMA GOTO DN.08/02/2025\\s\\nACWY R$ 500,00\\s\\nPARA A MENOR BIA LIMA GOTO DN.22/04/2016 CPF.529.982.247-25\\s\\nACWY  500,00';
     const result = parseDiscriminacao(raw, 'PAULO GOTO');
 
     expect(result.titularValorCents).toBeUndefined();
     expect(result.dependentes).toHaveLength(2);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'ANA LIMA GOTO',
-      nascimento: '05/05/2025',
+      nascimento: '08/02/2025',
       cpf: undefined,
       valorCents: 50000,
       flags: [],
     });
     expect(result.dependentes[1]).toMatchObject({
       nome: 'BIA LIMA GOTO',
-      nascimento: '11/03/2016',
+      nascimento: '22/04/2016',
       cpf: '529.982.247-25',
       valorCents: 50000,
       flags: [],
@@ -86,21 +86,21 @@ describe('parseDiscriminacao', () => {
 
   it('handles plural header PARA AS MENORES, space-separated CPF, and ignores 20V dosage', () => {
     const raw =
-      'VACINAS PARA AS MENORES\\s\\nMARIA CLARA SILVA DN 10/04/2023 CPF 529.982.247-25\\s\\nPNEUMO 20V\\s\\nMARIA JULIA SILVA DN.21/08/2025 CPF. 111 444 777 35\\s\\nPNEUMO 20V';
+      'VACINAS PARA AS MENORES\\s\\nMARIA CLARA SILVA DN 15/09/2023 CPF 529.982.247-25\\s\\nPNEUMO 20V\\s\\nMARIA JULIA SILVA DN.08/05/2025 CPF. 111 444 777 35\\s\\nPNEUMO 20V';
     const result = parseDiscriminacao(raw, 'RAFAEL SILVA');
 
     expect(result.titularValorCents).toBeUndefined();
     expect(result.dependentes).toHaveLength(2);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'MARIA CLARA SILVA',
-      nascimento: '10/04/2023',
+      nascimento: '15/09/2023',
       cpf: '529.982.247-25',
       valorCents: undefined,
       flags: [],
     });
     expect(result.dependentes[1]).toMatchObject({
       nome: 'MARIA JULIA SILVA',
-      nascimento: '21/08/2025',
+      nascimento: '08/05/2025',
       cpf: '111.444.777-35',
       valorCents: undefined,
       flags: [],
@@ -109,20 +109,20 @@ describe('parseDiscriminacao', () => {
 
   it('detects second dependent starting on new line with Name + DN without repeated PARA', () => {
     const raw =
-      'VACINA PARA A MENOR, SOFIA SOUZA DN 30/03/2016 CPF 529.982.247-25\\s\\nMENINGO B R$ 770,00\\s\\n\\s\\nLARA SOUZA DN.07/11/2024\\s\\nTRIPLICE VIRAL R$ 160,00';
+      'VACINA PARA A MENOR, SOFIA SOUZA DN 15/04/2016 CPF 529.982.247-25\\s\\nMENINGO B R$ 770,00\\s\\n\\s\\nLARA SOUZA DN.22/08/2024\\s\\nTRIPLICE VIRAL R$ 160,00';
     const result = parseDiscriminacao(raw, 'BRUNO SOUZA');
 
     expect(result.titularValorCents).toBeUndefined();
     expect(result.dependentes).toHaveLength(2);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'SOFIA SOUZA',
-      nascimento: '30/03/2016',
+      nascimento: '15/04/2016',
       cpf: '529.982.247-25',
       valorCents: 77000,
     });
     expect(result.dependentes[1]).toMatchObject({
       nome: 'LARA SOUZA',
-      nascimento: '07/11/2024',
+      nascimento: '22/08/2024',
       cpf: undefined,
       valorCents: 16000,
     });
@@ -151,28 +151,28 @@ describe('parseDiscriminacao', () => {
 
   it('handles tomador with accent mismatch, typo PARA O MENO, and summed multi-item blocks', () => {
     const raw =
-      'VACINA PARA O TOMADOR JOAO SILVA INFLUENZA R$ 140,00\\s\\nVACINA PARA LUANA MELO DN.28/03/1993 CPF 529 982 247 25\\s\\nINFLUENZA R$ 140,00\\s\\nVACINA PARA O MENO LUCAS SILVA DN. 08/01/2026\\s\\nHEXA R$ 490,00\\s\\nPNEUMO 20V R$ 570,00\\s\\nROTA VIRUS R$ 330,00\\s\\nVACINA PARA A MENOR - ALICE SILVA DN. 03/05/2021\\s\\nINFLUENZA R$ 140,00';
+      'VACINA PARA O TOMADOR JOAO SILVA INFLUENZA R$ 140,00\\s\\nVACINA PARA LUANA MELO DN.01/04/1993 CPF 529 982 247 25\\s\\nINFLUENZA R$ 140,00\\s\\nVACINA PARA O MENO LUCAS SILVA DN. 01/06/2026\\s\\nHEXA R$ 490,00\\s\\nPNEUMO 20V R$ 570,00\\s\\nROTA VIRUS R$ 330,00\\s\\nVACINA PARA A MENOR - ALICE SILVA DN. 22/02/2021\\s\\nINFLUENZA R$ 140,00';
     const result = parseDiscriminacao(raw, 'JOÃO SILVA');
 
     expect(result.titularValorCents).toBe(14000);
     expect(result.dependentes).toHaveLength(3);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'LUANA MELO',
-      nascimento: '28/03/1993',
+      nascimento: '01/04/1993',
       cpf: '529.982.247-25',
       valorCents: 14000,
       flags: [],
     });
     expect(result.dependentes[1]).toMatchObject({
       nome: 'LUCAS SILVA',
-      nascimento: '08/01/2026',
+      nascimento: '01/06/2026',
       cpf: undefined,
       valorCents: 139000,
       flags: [],
     });
     expect(result.dependentes[2]).toMatchObject({
       nome: 'ALICE SILVA',
-      nascimento: '03/05/2021',
+      nascimento: '22/02/2021',
       cpf: undefined,
       valorCents: 14000,
       flags: [],
@@ -313,8 +313,8 @@ describe('parseDiscriminacao', () => {
 
   it('detects line-start dependent with D.N. / D.N.: and preserves patient before DR CRM', () => {
     const raw = [
-      'PARA A MENOR SOFIA SOUZA DN 30/03/2016 R$ 500,00',
-      'LARA SOUZA D.N.: 07/11/2024 R$ 160,00',
+      'PARA A MENOR SOFIA SOUZA DN 15/04/2016 R$ 500,00',
+      'LARA SOUZA D.N.: 22/08/2024 R$ 160,00',
       'MARINA SOUZA D.N. 12/08/2022 DR CARLOS CRM 12345 R$ 220,00',
     ].join('\n');
     const result = parseDiscriminacao(raw, 'BRUNO SOUZA');
@@ -322,7 +322,7 @@ describe('parseDiscriminacao', () => {
     expect(result.dependentes).toHaveLength(3);
     expect(result.dependentes[1]).toMatchObject({
       nome: 'LARA SOUZA',
-      nascimento: '07/11/2024',
+      nascimento: '22/08/2024',
       valorCents: 16000,
       flags: [],
     });
@@ -336,7 +336,7 @@ describe('parseDiscriminacao', () => {
 
   it('closes prior dependent block on ATENDIMENTO PARA O TOMADOR, CONSULTA - TOMADOR, and PARA O TITULAR', () => {
     const raw = [
-      'PARA A MENOR ANA LIMA DN 05/05/2025 R$ 500,00',
+      'PARA A MENOR ANA LIMA DN 08/02/2025 R$ 500,00',
       'ATENDIMENTO PARA O TOMADOR JOAO SILVA R$ 140,00',
       'CONSULTA - TOMADOR R$ 200,00',
       'PARA O TITULAR JOAO SILVA R$ 100,00',
@@ -346,7 +346,7 @@ describe('parseDiscriminacao', () => {
     expect(result.dependentes).toHaveLength(1);
     expect(result.dependentes[0]).toMatchObject({
       nome: 'ANA LIMA',
-      nascimento: '05/05/2025',
+      nascimento: '08/02/2025',
       valorCents: 50000,
     });
     expect(result.titularValorCents).toBe(44000);
@@ -354,9 +354,9 @@ describe('parseDiscriminacao', () => {
 
   it('extracts name when PARA or ATENDIMENTO PARA is followed by :, -, or , without role noun', () => {
     const cases: Array<{ raw: string; expectedName: string }> = [
-      { raw: 'PARA: LUANA MELO DN 28/03/1993', expectedName: 'LUANA MELO' },
-      { raw: 'PARA - LUANA MELO DN 28/03/1993', expectedName: 'LUANA MELO' },
-      { raw: 'PARA, LUANA MELO DN 28/03/1993', expectedName: 'LUANA MELO' },
+      { raw: 'PARA: LUANA MELO DN 01/04/1993', expectedName: 'LUANA MELO' },
+      { raw: 'PARA - LUANA MELO DN 01/04/1993', expectedName: 'LUANA MELO' },
+      { raw: 'PARA, LUANA MELO DN 01/04/1993', expectedName: 'LUANA MELO' },
       { raw: 'ATENDIMENTO PARA: JOAO PEDRO', expectedName: 'JOAO PEDRO' },
       { raw: 'ATENDIMENTO PARA - JOAO PEDRO', expectedName: 'JOAO PEDRO' },
     ];

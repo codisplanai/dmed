@@ -19,6 +19,7 @@ import {
   deleteCompany,
   listCompanies,
   upsertCompany,
+  COMPANY_TEXT_LIMITS,
   type CompanyInput,
   type CompanyRecord,
   type PadraoXml,
@@ -137,6 +138,7 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
         <Label htmlFor="company-razao">Razão Social</Label>
         <Input
           id="company-razao"
+          maxLength={COMPANY_TEXT_LIMITS.razaoSocial}
           value={razaoSocial}
           onChange={(e) => setRazaoSocial(e.target.value)}
           placeholder="Clínica Médica Exemplo Ltda"
@@ -147,6 +149,7 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
         <Label htmlFor="company-fantasia">Nome Fantasia</Label>
         <Input
           id="company-fantasia"
+          maxLength={COMPANY_TEXT_LIMITS.nomeFantasia}
           value={nomeFantasia}
           onChange={(e) => setNomeFantasia(e.target.value)}
           placeholder="Opcional"
@@ -158,6 +161,7 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
           <Label htmlFor="company-municipio">Município</Label>
           <Input
             id="company-municipio"
+            maxLength={COMPANY_TEXT_LIMITS.municipio}
             value={municipio}
             onChange={(e) => setMunicipio(e.target.value)}
             placeholder="Opcional"

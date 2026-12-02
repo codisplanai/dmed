@@ -96,12 +96,12 @@ const SAMPLE_ROWS: DmedRow[] = [
     numeroCompleto: '202600000000048',
     cpfTitular: '529.982.247-25',
     nomeTitular: 'MARIA SILVA TESTE',
-    nascDependente: '05/05/2025',
+    nascDependente: '08/02/2025',
     cpfDependente: undefined,
     nomeDependente: 'ANA SILVA TESTE',
     valorDependenteCents: 50000,
     flags: ['so_nome'],
-    discriminacao: 'CONSULTA; PACIENTE: ANA SILVA TESTE (D.N. 05/05/2025)',
+    discriminacao: 'CONSULTA; PACIENTE: ANA SILVA TESTE (D.N. 08/02/2025)',
     arquivo: 'nfse-48.xml',
   },
 ];
@@ -292,7 +292,7 @@ describe('exportDmedXlsx', () => {
     expect(ws!.getCell('B6').value).toBe('529.982.247-25');
     expect(ws!.getCell('C6').value).toBe('MARIA SILVA TESTE');
     expect(ws!.getCell('D6').value).toBeNull();
-    expect(ws!.getCell('E6').value).toBe('05/05/2025');
+    expect(ws!.getCell('E6').value).toBe('08/02/2025');
     expect(ws!.getCell('F6').value).toBeNull();
     expect(ws!.getCell('G6').value).toBe('ANA SILVA TESTE');
     expect(ws!.getCell('H6').value).toBe(500);
@@ -349,7 +349,7 @@ describe('exportDmedCsv', () => {
     expect(lines).toEqual([
       'NFS;CPF TITULAR;NOME TITULAR;VALOR;DT NASC.DEP.;CPF/DEP.;NOME DEPENDENTE;VALOR',
       '8;529.982.247-25;MARIA SILVA TESTE;1270,00;;;;',
-      '48;529.982.247-25;MARIA SILVA TESTE;;05/05/2025;;ANA SILVA TESTE;500,00',
+      '48;529.982.247-25;MARIA SILVA TESTE;;08/02/2025;;ANA SILVA TESTE;500,00',
       '90;529.982.247-25;"CARLOS; ""JR"" TESTE";0,00;;;;',
     ]);
   });
@@ -420,7 +420,7 @@ describe('exportAuditXlsx', () => {
         '48',
         'so_nome, cpf_invalido',
         '111.111.111-11',
-        'CONSULTA; PACIENTE: ANA SILVA TESTE (D.N. 05/05/2025)',
+        'CONSULTA; PACIENTE: ANA SILVA TESTE (D.N. 08/02/2025)',
       ],
     ]);
 

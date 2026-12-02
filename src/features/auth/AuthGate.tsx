@@ -6,7 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { signInErrorMessage, signUpErrorMessage, SIGNUP_NEUTRAL_INFO } from '@/lib/errors';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+
+/** New accounts need at least 8 characters; sign-in still accepts older, shorter passwords. */
+export const MIN_SIGNUP_PASSWORD_LENGTH = 8;
+/** Supabase Auth rejects passwords longer than 72 characters (bcrypt limit). */
+const MAX_PASSWORD_LENGTH = 72;
+const MAX_EMAIL_LENGTH = 254;
 
 export type AuthGateProps = {
   children?: ReactNode | ((user: User) => ReactNode);
@@ -46,7 +53,7 @@ export function AuthGate({
     void supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
       if (sessionError) {
-        setError(sessionError.message);
+        setError('Não foi possível verificar a sessão. Entre novamente.');
       }
       setInternalUser(data?.session?.user ?? null);
       setInternalLoading(false);
@@ -103,6 +110,10 @@ export function AuthGate({
     if (!supabase) return;
     setError(null);
     setInfo(null);
+    if (mode === 'signup' && password.length < MIN_SIGNUP_PASSWORD_LENGTH) {
+      setError(`A senha deve ter pelo menos ${MIN_SIGNUP_PASSWORD_LENGTH} caracteres.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const cleanEmail = email.trim();
@@ -112,7 +123,7 @@ export function AuthGate({
           password,
         });
         if (signInError) {
-          setError(signInError.message);
+          setError(signInErrorMessage(signInError));
         }
       } else {
         const { data, error: signUpError } = await supabase.auth.signUp({
@@ -120,9 +131,11 @@ export function AuthGate({
           password,
         });
         if (signUpError) {
-          setError(signUpError.message);
+          const message = signUpErrorMessage(signUpError);
+          if (message) setError(message);
+          else setInfo(SIGNUP_NEUTRAL_INFO);
         } else if (!data.session) {
-          setInfo('Conta criada. Verifique seu e-mail para confirmar o acesso.');
+          setInfo(SIGNUP_NEUTRAL_INFO);
         }
       }
     } finally {
@@ -135,7 +148,9 @@ export function AuthGate({
     setError(null);
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) {
-      setError(signOutError.message);
+      // If revoking on the server fails (e.g. offline), still sign this device out (audit point 18)
+      await supabase.auth.signOut({ scope: 'local' });
+      setError('Você saiu deste dispositivo, mas não foi possível encerrar as outras sessões agora.');
     }
   };
 
@@ -204,6 +219,7 @@ export function AuthGate({
                 id="auth-email"
                 type="email"
                 required
+                maxLength={MAX_EMAIL_LENGTH}
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -217,11 +233,14 @@ export function AuthGate({
                 id="auth-password"
                 type="password"
                 required
-                minLength={6}
+                minLength={mode === 'signup' ? MIN_SIGNUP_PASSWORD_LENGTH : undefined}
+                maxLength={MAX_PASSWORD_LENGTH}
                 autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
+                placeholder={
+                  mode === 'signup' ? `Mínimo ${MIN_SIGNUP_PASSWORD_LENGTH} caracteres` : undefined
+                }
               />
             </div>
 

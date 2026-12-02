@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import { allocateNfse } from './allocate';
 import { parseDiscriminacao } from './discriminacao';
 import { filterNfseDocs } from './filters';
+import { assertXmlSize, assertZipUpload, UPLOAD_LIMITS } from '@/lib/fileGuards';
 import { parseNfseXml } from './nfse';
 import { DEFAULT_PARSER_SETTINGS } from './settings';
 import type { BatchError, BatchResult, DmedRow, NfseDoc, ParserSettings } from './types';
@@ -30,18 +31,43 @@ export async function expandUploadedFiles(
   for (const file of files) {
     const lower = file.name.toLowerCase();
     if (lower.endsWith('.xml')) {
-      inputs.push({ name: file.name, content: await file.text() });
+      try {
+        assertXmlSize(file.name, file.size);
+        inputs.push({ name: file.name, content: await file.text() });
+      } catch (err) {
+        errors.push({ arquivo: file.name, erro: err instanceof Error ? err.message : 'XML inválido' });
+      }
       continue;
     }
 
     if (lower.endsWith('.zip')) {
       try {
         const buffer = await file.arrayBuffer();
+        assertZipUpload(file.name, buffer);
         const zip = await JSZip.loadAsync(buffer);
-        for (const entry of Object.values(zip.files)) {
-          if (isZipXmlEntry(entry.name, entry.dir)) {
-            inputs.push({ name: entry.name, content: await entry.async('string') });
+        const xmlEntries = Object.values(zip.files).filter((entry) =>
+          isZipXmlEntry(entry.name, entry.dir),
+        );
+        if (xmlEntries.length > UPLOAD_LIMITS.zipEntries) {
+          throw new Error(
+            `O ZIP tem ${xmlEntries.length} XMLs; o limite é ${UPLOAD_LIMITS.zipEntries} por arquivo.`,
+          );
+        }
+        // Guard against decompression bombs: cap the total uncompressed size
+        let uncompressedTotal = 0;
+        for (const entry of xmlEntries) {
+          const declared = (entry as unknown as { _data?: { uncompressedSize?: number } })._data
+            ?.uncompressedSize;
+          if (declared !== undefined) {
+            assertXmlSize(entry.name, declared);
           }
+          const content = await entry.async('string');
+          assertXmlSize(entry.name, content.length);
+          uncompressedTotal += content.length;
+          if (uncompressedTotal > UPLOAD_LIMITS.zipUncompressedBytes) {
+            throw new Error('O conteúdo descompactado do ZIP excede o limite permitido.');
+          }
+          inputs.push({ name: entry.name, content });
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : 'ZIP inválido ou corrompido';

@@ -11,6 +11,15 @@ function columnLetterToIndex(letter: string): number {
   return result - 1;
 }
 
+/**
+ * Text that starts with = + - @ (or a tab/CR) is run as a formula by Excel and
+ * LibreOffice. Prefix it with an apostrophe so it stays plain text (audit E2).
+ * Only applied to text fields; monetary values are formatted numbers.
+ */
+function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
 function escapeCsvCell(value: string): string {
   if (/[;\r\n"]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
@@ -33,7 +42,9 @@ export function exportDmedCsv(rows: DmedRow[], config: TemplateConfig): string {
       .map((m) => {
         const val = getDmedFieldValue(row, m.field);
         if (val === undefined) return '';
-        const text = isMonetaryField(m.field) ? formatCsvMoney(val as number) : String(val);
+        const text = isMonetaryField(m.field)
+          ? formatCsvMoney(val as number)
+          : neutralizeFormula(String(val));
         return escapeCsvCell(text);
       })
       .join(';'),

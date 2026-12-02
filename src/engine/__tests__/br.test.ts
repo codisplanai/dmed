@@ -68,15 +68,15 @@ describe('isValidCnpj & formatCnpj', () => {
 
 describe('parseBrDate', () => {
   it('parses DD/MM/AAAA with /, -, and . separators', () => {
-    expect(parseBrDate('18/05/1999')).toBe('18/05/1999');
-    expect(parseBrDate('05-05-2025')).toBe('05/05/2025');
-    expect(parseBrDate('11.03.2016')).toBe('11/03/2016');
-    expect(parseBrDate('5/5/2025')).toBe('05/05/2025');
+    expect(parseBrDate('15/02/1999')).toBe('15/02/1999');
+    expect(parseBrDate('08-02-2025')).toBe('08/02/2025');
+    expect(parseBrDate('22.04.2016')).toBe('22/04/2016');
+    expect(parseBrDate('8/2/2025')).toBe('08/02/2025');
   });
 
   it('expands 2-digit year relative to refYear % 100', () => {
     expect(parseBrDate('15/03/21', 2026)).toBe('15/03/2021');
-    expect(parseBrDate('19/04/59', 2026)).toBe('19/04/1959');
+    expect(parseBrDate('22/09/59', 2026)).toBe('22/09/1959');
     expect(parseBrDate('01/01/26', 2026)).toBe('01/01/2026');
     expect(parseBrDate('01/01/27', 2026)).toBe('01/01/1927');
   });
