@@ -1,3 +1,4 @@
+import { rowNeedsReview } from '@/engine/flags';
 import type { DmedRow } from '@/engine/types';
 
 export type RowFilter = 'todos' | 'revisar' | 'ok' | 'vazias';
@@ -33,9 +34,9 @@ export function hasEmptyRequiredInfo(row: DmedRow): boolean {
 export function matchesRowFilter(row: DmedRow, filter: RowFilter): boolean {
   switch (filter) {
     case 'revisar':
-      return row.flags.length > 0;
+      return rowNeedsReview(row);
     case 'ok':
-      return row.flags.length === 0;
+      return !rowNeedsReview(row);
     case 'vazias':
       return hasEmptyRequiredInfo(row);
     default:

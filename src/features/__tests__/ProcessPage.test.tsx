@@ -456,4 +456,19 @@ describe('ProcessPage', () => {
     const csvOut = downloadSpy.mock.calls[0][0] as string;
     expect(csvOut).toContain(';;JOAO TRIM;420,00;;;;');
   });
+
+  it('shows 0 in Revisão sugerida card when the only flag is valor_total_atribuido', async () => {
+    const user = userEvent.setup();
+    const soloAutoXml = NAME_ONLY_DEP_XML.replace(
+      'CONSULTA; PACIENTE: LUCAS TESTE',
+      'CONSULTA; PACIENTE: LUCAS TESTE CPF 111.444.777-35 DN 01/02/2020',
+    );
+
+    render(<ProcessPage />);
+    const fileInput = screen.getByLabelText(/arraste arquivos \.xml ou \.zip/i);
+    await user.upload(fileInput, [new File([soloAutoXml], 'solo.xml', { type: 'text/xml' })]);
+
+    const revisaoCard = await screen.findByTestId('summary-revisao');
+    expect(revisaoCard).toHaveTextContent('0');
+  });
 });

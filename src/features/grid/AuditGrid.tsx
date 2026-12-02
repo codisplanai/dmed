@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { parseBrMoneyCents } from '@/engine/br';
+import { rowNeedsReview } from '@/engine/flags';
 import type { BatchError, DmedRow, Flag, SkipEntry } from '@/engine/types';
 import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
 import { cn } from '@/lib/utils';
@@ -399,14 +400,14 @@ export function AuditGrid({
                   </tr>
                 ) : (
                   visibleRows.map((row) => {
-                    const hasFlags = row.flags.length > 0;
+                    const needsReview = rowNeedsReview(row);
                     return (
                       <tr
                         key={`${batchRevision}:${row.id}`}
-                        data-flagged={hasFlags ? 'true' : 'false'}
+                        data-flagged={needsReview ? 'true' : 'false'}
                         className={cn(
                           'border-b border-l-2 border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-slate-50',
-                          hasFlags ? 'border-l-amber-400' : 'border-l-transparent',
+                          needsReview ? 'border-l-amber-400' : 'border-l-transparent',
                         )}
                       >
                         <td className="px-1 py-1">
@@ -480,7 +481,7 @@ export function AuditGrid({
                         </td>
 
                         <td className="px-1 py-1">
-                          {hasFlags ? (
+                          {needsReview ? (
                             <Popover>
                               <PopoverTrigger asChild>
                                 <button

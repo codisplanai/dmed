@@ -52,4 +52,15 @@ describe('matchesRowFilter / countByFilter', () => {
   it('counts rows per filter', () => {
     expect(countByFilter(rows)).toEqual({ todos: 3, revisar: 2, ok: 1, vazias: 1 });
   });
+
+  it('treats solo valor_total_atribuido as ok, while keeping valor_total_atribuido with other flags in revisar', () => {
+    const solo = row({ id: 'solo', nomeDependente: 'DEP', valorDependenteCents: 1000, cpfDependente: '111.444.777-35', flags: ['valor_total_atribuido'] });
+    const withOther = row({ id: 'both', nomeDependente: 'DEP', valorDependenteCents: 1000, cpfDependente: '111.111.111-11', flags: ['cpf_invalido', 'valor_total_atribuido'] });
+
+    expect(matchesRowFilter(solo, 'ok')).toBe(true);
+    expect(matchesRowFilter(solo, 'revisar')).toBe(false);
+    expect(matchesRowFilter(withOther, 'ok')).toBe(false);
+    expect(matchesRowFilter(withOther, 'revisar')).toBe(true);
+    expect(countByFilter([solo, withOther])).toEqual({ todos: 2, revisar: 1, ok: 1, vazias: 0 });
+  });
 });

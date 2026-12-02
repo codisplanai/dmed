@@ -379,8 +379,13 @@ describe('exportAuditXlsx', () => {
       flags: ['so_nome', 'cpf_invalido'],
       invalidCpfs: ['111.111.111-11'],
     };
+    const soloAutoRow: DmedRow = {
+      ...SAMPLE_ROWS[0],
+      id: 'solo-auto',
+      flags: ['valor_total_atribuido'],
+    };
     const batchResult: BatchResult = {
-      rows: [SAMPLE_ROWS[0], flaggedRow],
+      rows: [SAMPLE_ROWS[0], soloAutoRow, flaggedRow],
       skipped: [
         {
           arquivo: 'cancelada.xml',

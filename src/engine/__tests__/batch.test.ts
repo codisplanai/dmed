@@ -65,6 +65,17 @@ describe('processBatchInputs', () => {
     });
     expect(row8?.valorTitularCents).toBeUndefined();
   });
+
+  it('does not count solo valor_total_atribuido in stats.linhasComRevisao', () => {
+    const soloAutoXml = REVIEW_FLAG_XML.replace(
+      'CONSULTA; PACIENTE: LUCAS TESTE',
+      'CONSULTA; PACIENTE: LUCAS TESTE CPF 111.444.777-35 DN 01/02/2020',
+    );
+    const result = processBatchInputs([{ name: 'solo.xml', content: soloAutoXml }]);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].flags).toEqual(['valor_total_atribuido']);
+    expect(result.stats.linhasComRevisao).toBe(0);
+  });
 });
 
 describe('expandUploadedFiles & processBatchFiles', () => {

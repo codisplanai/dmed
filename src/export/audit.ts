@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { rowNeedsReview } from '@/engine/flags';
 import type { BatchResult } from '@/engine/types';
 
 /** Generate a 3-sheet audit workbook (Ignoradas, Revisão, Erros) with SheetJS. */
@@ -11,7 +12,7 @@ export function exportAuditXlsx(result: BatchResult): Uint8Array {
   ]);
   XLSX.utils.book_append_sheet(wb, skippedSheet, 'Ignoradas');
 
-  const reviewRows = result.rows.filter((r) => r.flags.length > 0);
+  const reviewRows = result.rows.filter(rowNeedsReview);
   const reviewSheet = XLSX.utils.aoa_to_sheet([
     ['Arquivo', 'Nota', 'Flags', 'CPF Inválido', 'Discriminação Original'],
     ...reviewRows.map((r) => [

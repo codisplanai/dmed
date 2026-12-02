@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { processBatchFiles } from '@/engine/batch';
+import { rowNeedsReview } from '@/engine/flags';
 import { normalizeParserSettings } from '@/engine/settings';
 import type {
   BatchResult,
@@ -322,7 +323,7 @@ export function ProcessPage({
   };
 
   const liveReviewCount = useMemo(
-    () => rows.filter((r) => r.flags.length > 0).length,
+    () => rows.filter(rowNeedsReview).length,
     [rows],
   );
 
