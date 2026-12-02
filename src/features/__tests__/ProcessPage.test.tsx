@@ -6,6 +6,7 @@ import {
   ABRASF_10_PREFIXED_XML,
   TOMADOR_CNPJ_XML,
 } from '@/engine/__fixtures__/nfseSamples';
+import * as batchMod from '@/engine/batch';
 import type { CompanyOption, TemplateOption } from '@/engine/types';
 import * as downloadMod from '@/export/download';
 import { ProcessPage } from '@/features/upload/ProcessPage';
@@ -329,5 +330,64 @@ describe('ProcessPage', () => {
     expect(await screen.findByText(/Supabase não configurado/i)).toBeInTheDocument();
 
     window.history.pushState({}, '', '/');
+  });
+
+  it('does not fetch storagePath buffer for remote CSV template on XLSX export', async () => {
+    const user = userEvent.setup();
+    const downloadSpy = vi
+      .spyOn(downloadMod, 'triggerBrowserDownload')
+      .mockImplementation(() => {});
+    const loadTemplateBuffer = vi.fn(async () => new ArrayBuffer(8));
+
+    const templates: TemplateOption[] = [
+      {
+        id: 't-csv',
+        name: 'Modelo CSV Remoto',
+        fileType: 'csv',
+        isGlobal: true,
+        storagePath: 'templates/modelo.csv',
+        headerRow: 1,
+        dataStartRow: 2,
+        mappings: [
+          { field: 'nota', columnLetter: 'A', headerLabel: 'NOTA' },
+          { field: 'cpf_titular', columnLetter: 'B', headerLabel: 'CPF' },
+          { field: 'valor_titular', columnLetter: 'C', headerLabel: 'VALOR' },
+        ],
+      },
+    ];
+
+    render(<ProcessPage templates={templates} loadTemplateBuffer={loadTemplateBuffer} />);
+
+    const fileInput = screen.getByLabelText(/arraste arquivos \.xml ou \.zip/i);
+    await user.upload(fileInput, [
+      new File([ABRASF_10_PREFIXED_XML], 'nota.xml', { type: 'text/xml' }),
+    ]);
+
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('button', { name: /exportar xlsx/i }));
+
+    await waitFor(() => {
+      expect(downloadSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(loadTemplateBuffer).not.toHaveBeenCalled();
+    expect(downloadSpy.mock.calls[0][0]).toBeInstanceOf(Uint8Array);
+  });
+
+  it('catches unexpected errors when reading uploaded files and shows a user-visible alert', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(batchMod, 'processBatchFiles').mockRejectedValueOnce(
+      new Error('Arquivo ilegível: permissão negada'),
+    );
+
+    render(<ProcessPage />);
+
+    const fileInput = screen.getByLabelText(/arraste arquivos \.xml ou \.zip/i);
+    await user.upload(fileInput, [
+      new File([ABRASF_10_PREFIXED_XML], 'ilegivel.xml', { type: 'text/xml' }),
+    ]);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Arquivo ilegível: permissão negada');
+    expect(fileInput).not.toBeDisabled();
   });
 });

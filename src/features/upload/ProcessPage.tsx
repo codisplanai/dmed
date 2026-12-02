@@ -85,6 +85,7 @@ export function ProcessPage({
   const [rows, setRows] = useState<DmedRow[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processError, setProcessError] = useState<string | null>(null);
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -183,6 +184,7 @@ export function ProcessPage({
   const runBatch = useCallback(
     async (files: File[]) => {
       setIsProcessing(true);
+      setProcessError(null);
       setExportError(null);
       try {
         const result = await processBatchFiles(files);
@@ -203,6 +205,12 @@ export function ProcessPage({
             // Optional metadata persistence must never block local processing
           }
         }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Falha inesperada ao ler ou processar os arquivos selecionados.';
+        setProcessError(message);
       } finally {
         setIsProcessing(false);
       }
@@ -275,7 +283,11 @@ export function ProcessPage({
       let templateBuffer: ArrayBuffer | undefined;
       if (selectedTemplateValue === '__local__' && localTemplate?.buffer) {
         templateBuffer = localTemplate.buffer;
-      } else if (selectedRemoteTemplate?.storagePath && loadTemplateBuffer) {
+      } else if (
+        selectedRemoteTemplate?.fileType === 'xlsx' &&
+        selectedRemoteTemplate.storagePath &&
+        loadTemplateBuffer
+      ) {
         const cacheKey = selectedRemoteTemplate.storagePath;
         const cached = templateBufferCacheRef.current.get(cacheKey);
         if (cached) {
@@ -322,6 +334,7 @@ export function ProcessPage({
         onLocalTemplateFile={handleLocalTemplateFile}
         onClearLocalTemplate={handleClearLocalTemplate}
         isProcessing={isProcessing}
+        processError={processError}
         retainedFilesCount={retainedFiles.length}
         onFilesSelected={handleFilesSelected}
       />

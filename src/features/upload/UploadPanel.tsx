@@ -22,6 +22,7 @@ export interface UploadPanelProps {
   onLocalTemplateFile: (file: File) => void | Promise<void>;
   onClearLocalTemplate: () => void;
   isProcessing: boolean;
+  processError?: string | null;
   retainedFilesCount: number;
   onFilesSelected: (files: File[]) => void | Promise<void>;
 }
@@ -41,6 +42,7 @@ export function UploadPanel({
   onLocalTemplateFile,
   onClearLocalTemplate,
   isProcessing,
+  processError,
   retainedFilesCount,
   onFilesSelected,
 }: UploadPanelProps) {
@@ -188,6 +190,12 @@ export function UploadPanel({
         {localTemplateError && (
           <Alert variant="destructive">
             <AlertDescription>{localTemplateError}</AlertDescription>
+          </Alert>
+        )}
+
+        {processError && (
+          <Alert variant="destructive">
+            <AlertDescription>{processError}</AlertDescription>
           </Alert>
         )}
 
