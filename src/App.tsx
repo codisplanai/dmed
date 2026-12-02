@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
@@ -16,8 +16,10 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
+  const catalogSeqRef = useRef(0);
 
   const refreshCatalog = useCallback(async () => {
+    const seq = ++catalogSeqRef.current;
     if (!supabase) {
       setCompanies([]);
       setTemplates([]);
@@ -28,6 +30,9 @@ export function App() {
         listCompanies(),
         listTemplates(),
       ]);
+      if (seq !== catalogSeqRef.current) {
+        return;
+      }
       setCompanies(nextCompanies);
       setTemplates(nextTemplates);
     } catch {
@@ -39,29 +44,49 @@ export function App() {
     if (!supabase) return;
 
     let active = true;
+    let authEventSeen = false;
+    let activeUserId: string | null | undefined = undefined;
+
     void supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
+      if (!active || authEventSeen) return;
       const nextUser = data.session?.user ?? null;
+      activeUserId = nextUser?.id ?? null;
       setUser(nextUser);
       if (nextUser) {
         void refreshCatalog();
       }
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
+      authEventSeen = true;
       const nextUser = session?.user ?? null;
+      const nextUserId = nextUser?.id ?? null;
       setUser(nextUser);
-      if (nextUser) {
-        void refreshCatalog();
-      } else {
+
+      if (!nextUser) {
+        catalogSeqRef.current += 1;
+        activeUserId = null;
         setCompanies([]);
         setTemplates([]);
+        return;
       }
+
+      if (
+        (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') &&
+        activeUserId === nextUserId
+      ) {
+        return;
+      }
+
+      catalogSeqRef.current += 1;
+      activeUserId = nextUserId;
+      void refreshCatalog();
     });
 
     return () => {
       active = false;
+      catalogSeqRef.current += 1;
       listener.subscription.unsubscribe();
     };
   }, [refreshCatalog]);

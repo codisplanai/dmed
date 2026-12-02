@@ -56,6 +56,14 @@ describe('processBatchInputs', () => {
       valorTotalCents: 95050 + 42000 + 55000 + 20000,
     });
     expect(result.rows).toHaveLength(4);
+    const row8 = result.rows.find((r) => r.nota === '8');
+    expect(row8).toMatchObject({
+      nomeDependente: 'ANA PAULA',
+      cpfDependente: '111.444.777-35',
+      valorDependenteCents: 95050,
+      flags: [],
+    });
+    expect(row8?.valorTitularCents).toBeUndefined();
   });
 });
 

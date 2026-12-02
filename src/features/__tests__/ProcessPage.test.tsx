@@ -390,4 +390,44 @@ describe('ProcessPage', () => {
     expect(alert).toHaveTextContent('Arquivo ilegível: permissão negada');
     expect(fileInput).not.toBeDisabled();
   });
+
+  it('trims whitespace on required grid cells on blur and exports blank CSV cells for whitespace-only input', async () => {
+    const user = userEvent.setup();
+    const downloadSpy = vi
+      .spyOn(downloadMod, 'triggerBrowserDownload')
+      .mockImplementation(() => {});
+
+    render(<ProcessPage />);
+
+    const fileInput = screen.getByLabelText(/arraste arquivos \.xml ou \.zip/i);
+    await user.upload(fileInput, [
+      new File([ABRASF_10_PREFIXED_XML], 'nota.xml', { type: 'text/xml' }),
+    ]);
+
+    const table = await screen.findByRole('table');
+    const row = within(table).getAllByRole('row')[1];
+
+    const notaInput = within(row).getByLabelText('Número da Nota');
+    const cpfInput = within(row).getByLabelText('CPF do Titular');
+    const nomeInput = within(row).getByLabelText('Nome do Titular');
+
+    await user.clear(notaInput);
+    await user.type(notaInput, '   ');
+    await user.tab();
+    expect(notaInput).toHaveValue('');
+
+    await user.clear(cpfInput);
+    await user.type(cpfInput, '   ');
+    await user.tab();
+    expect(cpfInput).toHaveValue('');
+
+    await user.clear(nomeInput);
+    await user.type(nomeInput, '  JOAO TRIM  ');
+    await user.tab();
+    expect(nomeInput).toHaveValue('JOAO TRIM');
+
+    await user.click(screen.getByRole('button', { name: /exportar csv/i }));
+    const csvOut = downloadSpy.mock.calls[0][0] as string;
+    expect(csvOut).toContain(';;JOAO TRIM;420,00;;;;');
+  });
 });

@@ -47,6 +47,19 @@ function isContainerCanceled(container: Element): boolean {
   );
 }
 
+function extractPrestadorCnpj(container: Element): string {
+  for (const tag of ['PrestadorServico', 'Prestador', 'emit']) {
+    for (const el of getElementsByLocalName(container, tag)) {
+      const raw = getFirstText(el, ['Cnpj', 'CNPJ']);
+      const digits = raw ? digitsOnly(raw) : '';
+      if (digits) {
+        return digits;
+      }
+    }
+  }
+  return '';
+}
+
 function parseContainer(container: Element, fileName: string): NfseDoc {
   const infNfseAbrasf = getFirstDescendant(container, ['InfNfse']);
   const infNfseNacional = getFirstDescendant(container, ['infNFSe']);
@@ -61,9 +74,7 @@ function parseContainer(container: Element, fileName: string): NfseDoc {
         '')
       : (getFirstText(container, ['nNFSe']) ?? '');
 
-  const prestadorEl = getFirstDescendant(container, ['PrestadorServico', 'Prestador', 'emit']);
-  const rawPrestador = prestadorEl ? getFirstText(prestadorEl, ['Cnpj', 'CNPJ']) : undefined;
-  const prestadorDigits = rawPrestador ? digitsOnly(rawPrestador) : '';
+  const prestadorDigits = extractPrestadorCnpj(container);
 
   const tomadorEl = getFirstDescendant(container, ['Tomador', 'TomadorServico', 'toma']);
   const cpfRaw = tomadorEl ? getFirstText(tomadorEl, ['Cpf', 'CPF']) : undefined;

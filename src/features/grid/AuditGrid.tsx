@@ -153,6 +153,34 @@ function MoneyCellInput({
   );
 }
 
+function RequiredTextCellInput({
+  value,
+  ariaLabel,
+  className,
+  onCommit,
+}: {
+  value: string;
+  ariaLabel: string;
+  className?: string;
+  onCommit: (next: string) => void;
+}) {
+  return (
+    <Input
+      type="text"
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(e) => onCommit(e.target.value)}
+      onBlur={(e) => {
+        const trimmed = e.target.value.trim();
+        if (trimmed !== value) {
+          onCommit(trimmed);
+        }
+      }}
+      className={cn('h-8', className)}
+    />
+  );
+}
+
 function OptionalTextCellInput({
   value,
   ariaLabel,
@@ -294,32 +322,29 @@ export function AuditGrid({
                         )}
                       >
                         <td className="p-1.5">
-                          <Input
-                            type="text"
-                            aria-label={DMED_FIELD_LABELS.nota}
+                          <RequiredTextCellInput
+                            ariaLabel={DMED_FIELD_LABELS.nota}
                             value={row.nota}
-                            onChange={(e) => onUpdateRow(row.id, 'nota', e.target.value)}
-                            className="h-8 min-w-[78px]"
+                            onCommit={(val) => onUpdateRow(row.id, 'nota', val)}
+                            className="min-w-[78px]"
                           />
                         </td>
 
                         <td className="p-1.5">
-                          <Input
-                            type="text"
-                            aria-label={DMED_FIELD_LABELS.cpf_titular}
+                          <RequiredTextCellInput
+                            ariaLabel={DMED_FIELD_LABELS.cpf_titular}
                             value={row.cpfTitular}
-                            onChange={(e) => onUpdateRow(row.id, 'cpfTitular', e.target.value)}
-                            className="h-8 min-w-[132px] tabular-nums"
+                            onCommit={(val) => onUpdateRow(row.id, 'cpfTitular', val)}
+                            className="min-w-[132px] tabular-nums"
                           />
                         </td>
 
                         <td className="p-1.5">
-                          <Input
-                            type="text"
-                            aria-label={DMED_FIELD_LABELS.nome_titular}
+                          <RequiredTextCellInput
+                            ariaLabel={DMED_FIELD_LABELS.nome_titular}
                             value={row.nomeTitular}
-                            onChange={(e) => onUpdateRow(row.id, 'nomeTitular', e.target.value)}
-                            className="h-8 min-w-[170px]"
+                            onCommit={(val) => onUpdateRow(row.id, 'nomeTitular', val)}
+                            className="min-w-[170px]"
                           />
                         </td>
 

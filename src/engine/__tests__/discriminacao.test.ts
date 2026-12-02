@@ -368,6 +368,64 @@ describe('parseDiscriminacao', () => {
     }
   });
 
+  it('extracts full surname before slash in JOAO SILVA/DN', () => {
+    const slashResult = parseDiscriminacao(
+      'PARA O MENOR JOAO SILVA/DN 10/02/2020 R$ 250,00',
+      'CARLOS SILVA',
+    );
+    expect(slashResult.dependentes).toHaveLength(1);
+    expect(slashResult.dependentes[0]).toMatchObject({
+      nome: 'JOAO SILVA',
+      nascimento: '10/02/2020',
+      valorCents: 25000,
+      flags: [],
+    });
+  });
+
+  it('normalizes \\u00a0 NBSP spaces when extracting dependent name', () => {
+    const nbspResult = parseDiscriminacao(
+      'PARA\u00a0A\u00a0MENOR\u00a0MARIA\u00a0SILVA\u00a0DN\u00a015/06/2021',
+      'CARLOS SILVA',
+    );
+    expect(nbspResult.dependentes).toHaveLength(1);
+    expect(nbspResult.dependentes[0]).toMatchObject({
+      nome: 'MARIA SILVA',
+      nascimento: '15/06/2021',
+      flags: [],
+    });
+  });
+
+  it('extracts dependent under DEP: and DEP - labels without leaking DEP into prior name', () => {
+    const res1 = parseDiscriminacao(
+      'CONSULTA MEDICA; DEP: ANA PAULA (CPF 111.444.777-35) 950,50',
+      'MARIA CLARA TESTE',
+    );
+    expect(res1.titularValorCents).toBeUndefined();
+    expect(res1.dependentes).toHaveLength(1);
+    expect(res1.dependentes[0]).toMatchObject({
+      nome: 'ANA PAULA',
+      cpf: '111.444.777-35',
+      valorCents: 95050,
+      flags: [],
+    });
+
+    const res2 = parseDiscriminacao(
+      'PARA JOAO SILVA DEP - LUCAS OLIVEIRA DN 01/02/2020 R$ 200,00',
+      'CARLOS SILVA',
+    );
+    expect(res2.dependentes).toHaveLength(2);
+    expect(res2.dependentes[0]).toMatchObject({
+      nome: 'JOAO SILVA',
+      flags: ['so_nome'],
+    });
+    expect(res2.dependentes[1]).toMatchObject({
+      nome: 'LUCAS OLIVEIRA',
+      nascimento: '01/02/2020',
+      valorCents: 20000,
+      flags: [],
+    });
+  });
+
   it('returns empty result on blank input', () => {
     expect(parseDiscriminacao('', 'JOAO')).toEqual({
       titularValorCents: undefined,

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,9 +41,20 @@ vi.mock('@/lib/supabase', () => ({
   createSupabaseClient: () => mockState.client,
 }));
 
+import { App } from '@/App';
 import { AuthGate } from '@/features/auth/AuthGate';
 import { recordProcessingBatch, upsertCompany } from '@/features/companies/companiesApi';
 import { uploadAndSaveTemplate } from '@/features/templates/templatesApi';
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 describe('AuthGate (configured), companiesApi & templatesApi', () => {
   afterEach(() => {
@@ -175,5 +186,176 @@ describe('AuthGate (configured), companiesApi & templatesApi', () => {
     const uploadedPath = uploadMock.mock.calls[0][0] as string;
     expect(uploadedPath).toMatch(/^user-123\/.+\.xlsx$/);
     expect(removeMock).toHaveBeenCalledWith([uploadedPath]);
+  });
+
+  it('App deduplicates initial catalog load and ignores stale refreshCatalog resolution after sign-out', async () => {
+    window.history.pushState({}, '', '/');
+
+    let authCallback: ((event: string, session: unknown) => void) | undefined;
+    mockState.onAuthStateChange.mockImplementation((cb: (event: string, session: unknown) => void) => {
+      authCallback = cb;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+
+    const userASession = { user: { id: 'user-a', email: 'a@clinica.com' } };
+    mockState.getSession.mockResolvedValueOnce({ data: { session: userASession }, error: null });
+
+    const companiesDeferred = createDeferred<{ data: unknown[]; error: null }>();
+    const templatesDeferred = createDeferred<{ data: unknown[]; error: null }>();
+
+    mockState.from.mockImplementation((table: string) => {
+      if (table === 'companies') {
+        return { select: () => ({ order: () => companiesDeferred.promise }) };
+      }
+      if (table === 'spreadsheet_templates') {
+        return {
+          select: () => ({
+            order: () => ({ order: () => templatesDeferred.promise }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    render(<App />);
+
+    // Wait for getSession to resolve and start the initial catalog fetch
+    await waitFor(() => {
+      expect(mockState.from).toHaveBeenCalledWith('companies');
+    });
+
+    // Emitting INITIAL_SESSION for the same user right after mount must not trigger a duplicate fetch
+    await act(async () => {
+      authCallback?.('INITIAL_SESSION', userASession);
+    });
+    expect(mockState.from.mock.calls.filter(([t]) => t === 'companies')).toHaveLength(1);
+    expect(mockState.from.mock.calls.filter(([t]) => t === 'spreadsheet_templates')).toHaveLength(1);
+
+    // User signs out before the in-flight catalog request finishes
+    await act(async () => {
+      authCallback?.('SIGNED_OUT', null);
+    });
+
+    // Now the stale catalog request resolves with User A's company
+    await act(async () => {
+      companiesDeferred.resolve({
+        data: [
+          {
+            id: 'c-stale-a',
+            owner_id: 'user-a',
+            cnpj: '11222333000181',
+            razao_social: 'Empresa Stale A',
+            nome_fantasia: 'Empresa Stale A',
+            municipio: null,
+            uf: null,
+            padrao_xml: 'auto',
+          },
+        ],
+        error: null,
+      });
+      templatesDeferred.resolve({ data: [], error: null });
+    });
+
+    const companySelect = screen.getByLabelText(/empresa/i);
+    expect(companySelect).not.toHaveTextContent('Empresa Stale A');
+  });
+
+  it('App ignores slow previous-account refreshCatalog resolution after switching accounts', async () => {
+    window.history.pushState({}, '', '/');
+
+    let authCallback: ((event: string, session: unknown) => void) | undefined;
+    mockState.onAuthStateChange.mockImplementation((cb: (event: string, session: unknown) => void) => {
+      authCallback = cb;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+
+    mockState.getSession.mockResolvedValueOnce({
+      data: { session: { user: { id: 'user-a', email: 'a@clinica.com' } } },
+      error: null,
+    });
+
+    const companiesA = createDeferred<{ data: unknown[]; error: null }>();
+    const templatesA = createDeferred<{ data: unknown[]; error: null }>();
+    const companiesB = createDeferred<{ data: unknown[]; error: null }>();
+    const templatesB = createDeferred<{ data: unknown[]; error: null }>();
+
+    let companiesCalls = 0;
+    let templatesCalls = 0;
+    mockState.from.mockImplementation((table: string) => {
+      if (table === 'companies') {
+        companiesCalls += 1;
+        const p = companiesCalls === 1 ? companiesA.promise : companiesB.promise;
+        return { select: () => ({ order: () => p }) };
+      }
+      if (table === 'spreadsheet_templates') {
+        templatesCalls += 1;
+        const p = templatesCalls === 1 ? templatesA.promise : templatesB.promise;
+        return { select: () => ({ order: () => ({ order: () => p }) }) };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(companiesCalls).toBe(1);
+    });
+
+    // Switch to User B while User A's request is still pending
+    await act(async () => {
+      authCallback?.('SIGNED_IN', { user: { id: 'user-b', email: 'b@clinica.com' } });
+    });
+
+    await waitFor(() => {
+      expect(companiesCalls).toBe(2);
+    });
+
+    // User B resolves first
+    await act(async () => {
+      companiesB.resolve({
+        data: [
+          {
+            id: 'c-b',
+            owner_id: 'user-b',
+            cnpj: '12345678000195',
+            razao_social: 'Empresa Atual B',
+            nome_fantasia: 'Empresa Atual B',
+            municipio: null,
+            uf: null,
+            padrao_xml: 'auto',
+          },
+        ],
+        error: null,
+      });
+      templatesB.resolve({ data: [], error: null });
+    });
+
+    const companySelect = screen.getByLabelText(/empresa/i);
+    await waitFor(() => {
+      expect(companySelect).toHaveTextContent('Empresa Atual B');
+    });
+
+    // Slow User A resolves afterwards -> must NOT overwrite User B's catalog
+    await act(async () => {
+      companiesA.resolve({
+        data: [
+          {
+            id: 'c-a',
+            owner_id: 'user-a',
+            cnpj: '11222333000181',
+            razao_social: 'Empresa Antiga A',
+            nome_fantasia: 'Empresa Antiga A',
+            municipio: null,
+            uf: null,
+            padrao_xml: 'auto',
+          },
+        ],
+        error: null,
+      });
+      templatesA.resolve({ data: [], error: null });
+    });
+
+    expect(companySelect).toHaveTextContent('Empresa Atual B');
+    expect(companySelect).not.toHaveTextContent('Empresa Antiga A');
   });
 });

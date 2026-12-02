@@ -289,4 +289,61 @@ describe('filterNfseDocs', () => {
       },
     ]);
   });
+
+  it('extracts prestadorCnpj from InfDeclaracaoPrestacaoServico/Prestador when PrestadorServico lacks IdentificacaoPrestador and deduplicates accurately', () => {
+    const buildAbrasf204NoIdXml = (cnpj: string, razao: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<CompNfse xmlns="http://www.abrasf.org.br/nfse.xsd">
+  <Nfse versao="2.04">
+    <InfNfse>
+      <Numero>202600000000501</Numero>
+      <PrestadorServico>
+        <RazaoSocial>${razao}</RazaoSocial>
+      </PrestadorServico>
+      <DeclaracaoPrestacaoServico>
+        <InfDeclaracaoPrestacaoServico>
+          <Prestador>
+            <CpfCnpj><Cnpj>${cnpj}</Cnpj></CpfCnpj>
+          </Prestador>
+          <Servico>
+            <Valores><ValorServicos>300.00</ValorServicos></Valores>
+            <Discriminacao>ATENDIMENTO MEDICO</Discriminacao>
+          </Servico>
+          <Tomador>
+            <IdentificacaoTomador><CpfCnpj><Cpf>52998224725</Cpf></CpfCnpj></IdentificacaoTomador>
+            <RazaoSocial>PACIENTE TESTE</RazaoSocial>
+          </Tomador>
+        </InfDeclaracaoPrestacaoServico>
+      </DeclaracaoPrestacaoServico>
+    </InfNfse>
+  </Nfse>
+</CompNfse>`;
+
+    const docA = parseNfseXml(
+      buildAbrasf204NoIdXml('11.222.333/0001-81', 'CLINICA ALPHA'),
+      'nota-a.xml',
+    ).docs[0];
+    const docB = parseNfseXml(
+      buildAbrasf204NoIdXml('11.222.333/0001-81', 'CLINICA ALPHA'),
+      'nota-b.xml',
+    ).docs[0];
+    const docOtherPrestador = parseNfseXml(
+      buildAbrasf204NoIdXml('99.888.777/0001-66', 'CLINICA BETA'),
+      'nota-c.xml',
+    ).docs[0];
+
+    expect(docA.prestadorCnpj).toBe('11222333000181');
+    expect(docOtherPrestador.prestadorCnpj).toBe('99888777000166');
+
+    const filtered = filterNfseDocs([docA, docB, docOtherPrestador], new Set());
+    expect(filtered.valid.map((d) => d.fileName)).toEqual(['nota-a.xml', 'nota-c.xml']);
+    expect(filtered.skipped).toEqual([
+      {
+        arquivo: 'nota-b.xml',
+        nota: '501',
+        numeroCompleto: '202600000000501',
+        motivo: 'Duplicada',
+        mensagem: 'Nota 501 ignorada: Duplicada',
+      },
+    ]);
+  });
 });

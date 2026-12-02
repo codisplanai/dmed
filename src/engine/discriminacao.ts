@@ -38,7 +38,7 @@ const EXPLICIT_MARKER_RE = new RegExp(
     `(?<titular>\\b(?:(?:ATENDIMENTO\\s+(?:PARA|DE|A)[.,:\\s-]+|CONSULTA\\s*-[.,:\\s-]*|PARA[.,:\\s-]+)(?:(?:O|A)\\b[.,:\\s-]+)?(?:TOMADOR(?:A)?|TITULAR)\\b|(?:TOMADOR(?:A)?|TITULAR)\\s*[:\\-]|(?<!\\bD[AO]\\s)(?:(?:O|A)[.,:\\s-]+)?TOMADOR(?:A)?\\b)[.,:\\s-]*)`,
     `(?<atendimento>\\bATENDIMENTO\\s+(?:PARA|DE|A)${ROLE_OR_SEP_TAIL})`,
     `(?<consulta>\\bCONSULTA\\s*-[.,:\\s-]*(?:(?:O|A|OS|AS)\\b[.,:\\s-]+)?(?:(?:${PERSON_NOUNS})\\b[.,:\\s-]*)?)`,
-    `(?<label>\\b(?:PACIENTE|DEPENDENTE|BENEFICIARI[OA])\\s*[:\\-][.,:\\s-]*)`,
+    `(?<label>\\b(?:PACIENTE|DEPENDENTE|DEP|BENEFICIARI[OA])\\s*[:\\-][.,:\\s-]*)`,
     `(?<para>\\bPARA${ROLE_OR_SEP_TAIL})`,
   ].join('|'),
   'g',
@@ -173,6 +173,7 @@ const NON_NAME_TERMS = new Set([
   'PACIENTES',
   'DEPENDENTE',
   'DEPENDENTES',
+  'DEP',
   'TITULAR',
   'TITULARES',
   'TOMADOR',
@@ -267,7 +268,7 @@ const NON_NAME_TERMS = new Set([
 ]);
 
 function mapLine(rawLine: string): MappedLine | null {
-  const orig = rawLine.normalize('NFC').replace(/[ \t]+/g, ' ').trim();
+  const orig = rawLine.normalize('NFC').replace(/[ \t\u00a0]+/g, ' ').trim();
   if (!orig) {
     return null;
   }
@@ -328,7 +329,7 @@ function extractNameAt(line: MappedLine, startAscii: number): ExtractedName | nu
 
     const word = wordMatch[1];
     const wordEnd = pos + word.length;
-    if (wordEnd < s.length && (s[wordEnd] === '/' || s[wordEnd] === '$')) {
+    if (wordEnd < s.length && s[wordEnd] === '$') {
       break;
     }
     if (NON_NAME_TERMS.has(word)) {
