@@ -145,14 +145,19 @@ describe('formatBrl & formatCsvMoney', () => {
 });
 
 describe('formatShortNfseNumber', () => {
-  it('strips 4-digit 20xx year prefix and leading zeros on 15-digit numbers', () => {
+  it('strips 4-digit 20xx year prefix and leading zeros on 15-digit and 13-digit numbers', () => {
     expect(formatShortNfseNumber('202600000000008')).toBe('8');
     expect(formatShortNfseNumber('202600000000313')).toBe('313');
     expect(formatShortNfseNumber('202600000000000')).toBe('0');
+    expect(formatShortNfseNumber('2026000001313')).toBe('1313');
+    expect(formatShortNfseNumber('2026000001328')).toBe('1328');
+    expect(formatShortNfseNumber('2026001313')).toBe('1313');
   });
 
-  it('strips leading zeros on other numbers and preserves 0 for all-zeros', () => {
+  it('strips leading zeros on other numbers, leaves short 20xx numbers intact, and preserves 0 for all-zeros', () => {
     expect(formatShortNfseNumber('00001045')).toBe('1045');
+    expect(formatShortNfseNumber('20001')).toBe('20001');
+    expect(formatShortNfseNumber('202601')).toBe('202601');
     expect(formatShortNfseNumber('0')).toBe('0');
     expect(formatShortNfseNumber('0000')).toBe('0');
     expect(formatShortNfseNumber('')).toBe('');
