@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dev-dist/
+.env
+.env.local
+planilhadmedparateste.zip
+*.local
+supabase/.temp/
+coverage/
