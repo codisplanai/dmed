@@ -49,3 +49,26 @@ end;
 $$;
 
 revoke execute on function public.enforce_owner_quota() from public, anon, authenticated;
+
+-- 3. The owner policy on processing_batches allows UPDATE, so a client could
+--    backdate created_at on rows it already inserted and free up quota.
+--    created_at is now immutable after insert. (A column-level REVOKE would
+--    not work: the table-level UPDATE grant to authenticated still applies.)
+create or replace function public.keep_created_at()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  new.created_at := old.created_at;
+  return new;
+end;
+$$;
+
+revoke execute on function public.keep_created_at() from public, anon, authenticated;
+
+create trigger processing_batches_keep_created_at
+  before update on public.processing_batches
+  for each row
+  execute function public.keep_created_at();
