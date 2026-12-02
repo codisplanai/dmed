@@ -63,7 +63,7 @@ Texto antes do primeiro bloco = bloco "preâmbulo" (dono = titular).
 Extração por bloco:
 - **Nome**: palavras (letras, acentos, apóstrofo) após o marcador até encontrar: `DN`, `D/N`, `NASC`, `CPF`, `CRM`, quebra de linha, `R$`, número, ou palavra da lista de termos não-nome. Exige ≥1 palavra com ≥2 letras; descarta artigos/preposições soltos no fim. Termos não-nome (lista inicial, extensível): VACINA(S), DOSE, CONSULTA, RETORNO, EXAME, PROCEDIMENTO, INFLUENZA, PNEUMO, MENINGITE, MENINGO, ACWY, HEXA, PENTA, ROTA, ROTAVIRUS, VIRUS, TRIPLICE, VIRAL, HERPES, ZOSTER, ABRYSVO, HPV, HEPATITE, FEBRE, AMARELA, BCG, DTPA, VARICELA, DENGUE, COVID, REFERENTE, SEGUNDA, PRIMEIRA, TERCEIRA, REFORCO, VALOR, TOTAL, SERVICO(S), MEDICO, PEDIATRA, GASTROPEDIATRA, CRM, RQE, RQN.
 - **Exclusão de profissional**: nome seguido em até 40 caracteres de `CRM`/`RQE`/`RQN`/`CRO`/`CRP`, ou precedido de `DR`, `DRA`, `COM`, `MEDICO(A)`, `PEDIATRA`, `*PEDIATRA` → não é paciente.
-- **CPF**: `CPF[.:\s]*` + 11 dígitos com separadores `.`, `-`, espaço (ex.: `095.933.329-01`, `136 442 365 00`, `CPF.099.626.775-13`). Também 11 dígitos formatados sem rótulo. Valida DV; inválido → campo vazio + flag `cpf_invalido` (texto bruto na auditoria). Saída formatada `000.000.000-00`.
+- **CPF**: `CPF[.:\s]*` + 11 dígitos com separadores `.`, `-`, espaço (ex.: `123.456.789-09`, `987 654 321 00`, `CPF.246.813.579-28`). Também 11 dígitos formatados sem rótulo. Valida DV; inválido → campo vazio + flag `cpf_invalido` (texto bruto na auditoria). Saída formatada `000.000.000-00`.
 - **DN**: `(DN|D/N|D\.N\.|NASC\w*|NASCIDO\(A\)? EM)[.:\s]*` + `DD/MM/AAAA` ou `DD/MM/AA` (aceita `-` e `.` como separador). AA → 20AA se ≤ ano atual 2 dígitos, senão 19AA. Data inválida → vazio. Saída `DD/MM/AAAA`.
 - **Valores**: `R\s?\$\s*` + número BR; ou número BR com exatamente 2 decimais após vírgula (`500,00`, `1.270,00`) não precedido de `/` ou dígito-ponto-de-data. Nunca contar números de CRM, CPF, datas. Soma de todos os valores do bloco = valor do dono.
 - Dependente detectado com só nome → flag `so_nome`.
@@ -98,14 +98,14 @@ Entrada: `File[]` (xml e zip; zip expandido, só `.xml`, ignora `__MACOSX`). Sa�
 | Nota | Linhas |
 |---|---|
 | 8 | titular 1.270,00 (sem dependente; valores do preâmbulo ignorados) |
-| 9 | dependente PAOLA… DN 18/05/1999 CPF 095.933.329-01 = 1.900,00 (C1, flag) |
-| 11 | dependente DAVI… DN 26/12/2019 CPF 117.750.715-37 = 480,00 (C1, flag); médica ADELINA não é dependente |
-| 48 | MICHI… DN 05/05/2025 = 500,00; MAYUMI… DN 11/03/2016 CPF 099.626.775-13 = 500,00 |
-| 50 | titular 1.140,00 + MARIA CECILIA… e MARIA LUISA… sem valor (C2, flag) |
-| 72 | VALENTINA… CPF 088.321.185-80 = 770,00; MARIA LINDA… DN 07/11/2024 = 160,00 |
-| 228 | ELZA AMORIM SOUZA DN 19/04/1959 CPF 389.538.385-68 = 950,00 (C1, flag) |
+| 9 | dependente ANA… DN 15/02/1999 CPF 135.792.468-28 = 1.900,00 (C1, flag) |
+| 11 | dependente PEDRO… DN 15/01/2019 CPF 314.159.265-90 = 480,00 (C1, flag); médica HELENA não é dependente |
+| 48 | LIA… DN 08/02/2025 = 500,00; BIA… DN 22/04/2016 CPF 271.828.182-05 = 500,00 |
+| 50 | titular 1.140,00 + MARIA CLARA… e MARIA JULIA… sem valor (C2, flag) |
+| 72 | SOFIA… CPF 123.456.789-09 = 770,00; LARA… DN 22/08/2024 = 160,00 |
+| 228 | IRENE ALVES COSTA DN 22/09/1959 CPF 987.654.321-00 = 950,00 (C1, flag) |
 | 238 | titular 1.900,00 ("PARA O TOMADOR") |
-| 313 | GABRIELA… 140,00; GABRIEL BORGES SOUSA 1.390,00; LARA BORGES SOUSA 140,00; titular 140,00 (diferença) |
+| 313 | CAMILA… 140,00; BRUNO ALVES LIMA 1.390,00; JULIA ALVES LIMA 140,00; titular 140,00 (diferença) |
 Totais: 9 lidas, 9 válidas, 0 ignoradas, valor total 11.380,00.
 
 ## 7. Supabase

@@ -1,6 +1,7 @@
 import { digitsOnly, isValidCnpj } from '@/engine/br';
 import { normalizeParserSettings } from '@/engine/settings';
 import type { BatchStats, ParserSettings } from '@/engine/types';
+import { dataErrorMessage } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
 export type PadraoXml = 'auto' | 'abrasf_1' | 'abrasf_2' | 'nacional';
@@ -43,6 +44,9 @@ interface CompanyRow {
 const COMPANY_COLUMNS =
   'id, owner_id, cnpj, razao_social, nome_fantasia, municipio, uf, padrao_xml, settings';
 
+/** Mirrors the database CHECK constraints (migration 20261202000003), with margin. */
+export const COMPANY_TEXT_LIMITS = { razaoSocial: 150, nomeFantasia: 150, municipio: 80 } as const;
+
 function requireSupabase() {
   if (!supabase) {
     throw new Error('Supabase não configurado.');
@@ -72,7 +76,7 @@ export async function listCompanies(): Promise<CompanyRecord[]> {
     .order('razao_social', { ascending: true });
 
   if (error) {
-    throw new Error(`Erro ao carregar empresas: ${error.message}`);
+    throw new Error(dataErrorMessage(error, 'carregar as empresas'));
   }
 
   return ((data ?? []) as CompanyRow[]).map(mapCompanyRow);
@@ -88,6 +92,13 @@ export async function upsertCompany(input: CompanyInput): Promise<CompanyRecord>
   const razaoSocial = input.razaoSocial.trim();
   if (!razaoSocial) {
     throw new Error('Razão Social é obrigatória.');
+  }
+  if (
+    razaoSocial.length > COMPANY_TEXT_LIMITS.razaoSocial ||
+    (input.nomeFantasia?.trim().length ?? 0) > COMPANY_TEXT_LIMITS.nomeFantasia ||
+    (input.municipio?.trim().length ?? 0) > COMPANY_TEXT_LIMITS.municipio
+  ) {
+    throw new Error('Um dos campos de texto excede o tamanho máximo permitido.');
   }
 
   const ufClean = input.uf?.trim().toUpperCase();
@@ -115,7 +126,7 @@ export async function upsertCompany(input: CompanyInput): Promise<CompanyRecord>
     if (error.code === '23505') {
       throw new Error('Já existe uma empresa cadastrada com este CNPJ.');
     }
-    throw new Error(`Erro ao salvar empresa: ${error.message}`);
+    throw new Error(dataErrorMessage(error, 'salvar a empresa'));
   }
 
   return mapCompanyRow(data as CompanyRow);
@@ -125,7 +136,7 @@ export async function deleteCompany(id: string): Promise<void> {
   const client = requireSupabase();
   const { error } = await client.from('companies').delete().eq('id', id);
   if (error) {
-    throw new Error(`Erro ao excluir empresa: ${error.message}`);
+    throw new Error(dataErrorMessage(error, 'excluir a empresa'));
   }
 }
 
@@ -153,6 +164,6 @@ export async function recordProcessingBatch(meta: {
   });
 
   if (error) {
-    throw new Error(`Erro ao registrar resumo do lote: ${error.message}`);
+    throw new Error(dataErrorMessage(error, 'registrar o resumo do lote'));
   }
 }

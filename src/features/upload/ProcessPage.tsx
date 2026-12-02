@@ -14,6 +14,7 @@ import { exportDmedCsv } from '@/export/csv';
 import { DEFAULT_TEMPLATE_CONFIG } from '@/export/defaultTemplate';
 import { buildExportFilename, triggerBrowserDownload } from '@/export/download';
 import { detectTemplateHeaders } from '@/export/headers';
+import { assertSpreadsheetUpload } from '@/lib/fileGuards';
 import { exportDmedXlsx } from '@/export/template';
 import { AuditGrid, type EditableDmedField } from '@/features/grid/AuditGrid';
 import { SummaryCards } from '@/features/upload/SummaryCards';
@@ -143,6 +144,7 @@ export function ProcessPage({
     try {
       const buffer = await file.arrayBuffer();
       const fileType: 'xlsx' | 'csv' = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
+      assertSpreadsheetUpload(file.name, buffer, fileType);
       const detected = detectTemplateHeaders(buffer, fileType);
       const mappings =
         detected.suggestedMappings.length > 0

@@ -21,7 +21,7 @@
 ## Review Focus
 1. **XML com UTF-8 BOM ou namespaces (`ns2:Nfse`, `xmlns`)**: busca apenas por `localName`, removendo BOM antes do `DOMParser` (testado na Task 3).
 2. **Literal `\s\n` e diferença de acentuação no nome do Tomador**: `PARA O TOMADOR JOAO SILVA` deve bater com Tomador `JOÃO SILVA` e `\s\n` literal vira quebra de linha (testado na Task 4).
-3. **Números que não são dinheiro (`CRM 13671`, `PNEUMO 20V`, datas `05/05/2025`, CPF) vs valores `R $ 770,00` e `500,00` solto**: parser ignora códigos/datas/CPFs e soma apenas valores monetários reais (testado na Task 4).
+3. **Números que não são dinheiro (`CRM 13671`, `PNEUMO 20V`, datas `08/02/2025`, CPF) vs valores `R $ 770,00` e `500,00` solto**: parser ignora códigos/datas/CPFs e soma apenas valores monetários reais (testado na Task 4).
 4. **Planilha-modelo com milhares de linhas vazias pré-formatadas e abas ocultas (como `Nape 2026-2027.xlsx` com 4.713 linhas e 3 abas ocultas)**: ExcelJS deve escrever via `sheet.getRow(dataStartRow + i)` — nunca `sheet.addRow` — preservando estilos e abas ocultas (testado na Task 6).
 5. **Edição inline na grade antes de exportar e ação "Reprocessar"**: exportação serializa o estado editado da grade (mantendo células apagadas vazias) e "Reprocessar" restaura a partir dos arquivos mantidos em memória após confirmação (testado na Task 7).
 
@@ -151,7 +151,7 @@
   Cover:
   - `isValidCpf`: valid synthetic CPFs (`52998224725`, `11144477735`), formatted (`529.982.247-25`, `529 982 247 25`), invalid check digit (`52998224726`), repeated digits (`11111111111`), wrong length.
   - `isValidCnpj` & `formatCnpj`: valid (`11222333000181` -> `11.222.333/0001-81`), invalid DV, repeated digits.
-  - `parseBrDate`: `18/05/1999`, `05-05-2025`, `11.03.2016`, 2-digit year with `refYear=2026` (`15/03/21` -> `15/03/2021`, `19/04/59` -> `19/04/1959`, `01/01/26` -> `01/01/2026`), invalid calendar dates (`31/02/2025`, `29/02/2025`, `32/01/2020`) -> `undefined`, leap year `29/02/2024` -> `29/02/2024`.
+  - `parseBrDate`: `15/02/1999`, `08-02-2025`, `22.04.2016`, 2-digit year with `refYear=2026` (`15/03/21` -> `15/03/2021`, `22/09/59` -> `22/09/1959`, `01/01/26` -> `01/01/2026`), invalid calendar dates (`31/02/2025`, `29/02/2025`, `32/01/2020`) -> `undefined`, leap year `29/02/2024` -> `29/02/2024`.
   - `parseBrMoneyCents`: `770,00` -> `77000`, `1.270,50` -> `127050`, `500,00` -> `50000`, `0,00` -> `0`, invalid -> `undefined`.
   - `parseXmlMoneyCents`: `1270` -> `127000`, `950.5` -> `95050`, `38.10` -> `3810`, `1,270.00` invalid or handled cleanly.
   - `formatShortNfseNumber`: `202600000000008` -> `8`, `202600000000313` -> `313`, `00001045` -> `1045`, `0` -> `0`.
@@ -239,14 +239,14 @@
 - [ ] **Step 1: Write failing tests in `src/engine/__tests__/discriminacao.test.ts`**
   Include synthetic cases reproducing every real & spec pattern:
   1. **Titular puro with priced items** (`VACINAS \s\n\s\nMENINGITE B R $ 770,00\s\n\s\nACWY R$ 500,00`, tomador `CARLOS ALBERTO LIMA`) -> `dependentes: []`, `titularValorCents: 127000`.
-  2. **Single dependent with DN + CPF** (`VACINA ABRYSVO PARA  A  JOVEM CLARA NUNES ROCHA DN 18/05/1999 CPF 529.982.247-25`) -> 1 dependent `CLARA NUNES ROCHA`, DN `18/05/1999`, CPF `529.982.247-25`, `valorCents: undefined`, `flags: []`.
-  3. **Doctor with CRM excluded** (`CONSULTA COM GASTROPEDIATRA HELENA COSTA DIAS CRM 13671 E RQN 7523 / 7718\s\n\s\nPARA O MENOR, PEDRO ALVES LIMA DN 26/12/2019 CPF 111.444.777-35`) -> 1 dependent `PEDRO ALVES LIMA` (NOT `HELENA COSTA DIAS`), no spurious money from CRM/RQN.
-  4. **Two dependents with individual prices** (`VACINA PARA A MENOR ANA LIMA GOTO DN.05/05/2025\s\nACWY R$ 500,00\s\nPARA A MENOR BIA LIMA GOTO DN.11/03/2016 CPF.529.982.247-25\s\nACWY  500,00`) -> ANA (`valorCents: 50000`, `cpf: undefined`, `nascimento: '05/05/2025'`), BIA (`valorCents: 50000`, `cpf: '529.982.247-25'`, `nascimento: '11/03/2016'`).
-  5. **Two dependents under plural header without prices** (`VACINAS PARA AS MENORES\s\nMARIA CLARA SILVA DN 10/04/2023 CPF 529.982.247-25\s\nPNEUMO 20V\s\nMARIA JULIA SILVA DN.21/08/2025 CPF. 111 444 777 35\s\nPNEUMO 20V`) -> 2 dependents, space-separated CPF formatted as `111.444.777-35`, neither gets money from `20V`.
-  6. **Second dependent without repeated `PARA`** (note 72 shape: `VACINA PARA A MENOR, SOFIA SOUZA DN 30/03/2016 CPF 529.982.247-25\s\nMENINGO B R$ 770,00\s\n\s\nLARA SOUZA DN.07/11/2024\s\nTRIPLICE VIRAL R$ 160,00`) -> SOFIA 77000, LARA 16000.
+  2. **Single dependent with DN + CPF** (`VACINA ABRYSVO PARA  A  JOVEM CLARA NUNES ROCHA DN 15/02/1999 CPF 529.982.247-25`) -> 1 dependent `CLARA NUNES ROCHA`, DN `15/02/1999`, CPF `529.982.247-25`, `valorCents: undefined`, `flags: []`.
+  3. **Doctor with CRM excluded** (`CONSULTA COM GASTROPEDIATRA HELENA COSTA DIAS CRM 13671 E RQN 7523 / 7718\s\n\s\nPARA O MENOR, PEDRO ALVES LIMA DN 15/01/2019 CPF 111.444.777-35`) -> 1 dependent `PEDRO ALVES LIMA` (NOT `HELENA COSTA DIAS`), no spurious money from CRM/RQN.
+  4. **Two dependents with individual prices** (`VACINA PARA A MENOR ANA LIMA GOTO DN.08/02/2025\s\nACWY R$ 500,00\s\nPARA A MENOR BIA LIMA GOTO DN.22/04/2016 CPF.529.982.247-25\s\nACWY  500,00`) -> ANA (`valorCents: 50000`, `cpf: undefined`, `nascimento: '08/02/2025'`), BIA (`valorCents: 50000`, `cpf: '529.982.247-25'`, `nascimento: '22/04/2016'`).
+  5. **Two dependents under plural header without prices** (`VACINAS PARA AS MENORES\s\nMARIA CLARA SILVA DN 15/09/2023 CPF 529.982.247-25\s\nPNEUMO 20V\s\nMARIA JULIA SILVA DN.08/05/2025 CPF. 111 444 777 35\s\nPNEUMO 20V`) -> 2 dependents, space-separated CPF formatted as `111.444.777-35`, neither gets money from `20V`.
+  6. **Second dependent without repeated `PARA`** (note 72 shape: `VACINA PARA A MENOR, SOFIA SOUZA DN 15/04/2016 CPF 529.982.247-25\s\nMENINGO B R$ 770,00\s\n\s\nLARA SOUZA DN.22/08/2024\s\nTRIPLICE VIRAL R$ 160,00`) -> SOFIA 77000, LARA 16000.
   7. **`PARA A SENHORA ...`** -> detects dependent.
   8. **`PARA O TOMADOR`** (`REFERENTE A 2 (duas doses) DA VACINA HERPES ZOSTER PARA O TOMADOR`) -> `dependentes: []`.
-  9. **Tomador + 3 dependents with typo `PARA O MENO` and summed items** (`VACINA PARA O TOMADOR JOAO SILVA INFLUENZA R$ 140,00\s\nVACINA PARA LUANA MELO DN.28/03/1993 CPF 529 982 247 25\s\nINFLUENZA R$ 140,00\s\nVACINA PARA O MENO LUCAS SILVA DN. 08/01/2026\s\nHEXA R$ 490,00\s\nPNEUMO 20V R$ 570,00\s\nROTA VIRUS R$ 330,00\s\nVACINA PARA A MENOR - ALICE SILVA DN. 03/05/2021\s\nINFLUENZA R$ 140,00`, tomador `JOÃO SILVA` with accent) -> `titularValorCents: 14000`, 3 dependents: LUANA (14000), LUCAS (139000), ALICE (14000).
+  9. **Tomador + 3 dependents with typo `PARA O MENO` and summed items** (`VACINA PARA O TOMADOR JOAO SILVA INFLUENZA R$ 140,00\s\nVACINA PARA LUANA MELO DN.01/04/1993 CPF 529 982 247 25\s\nINFLUENZA R$ 140,00\s\nVACINA PARA O MENO LUCAS SILVA DN. 01/06/2026\s\nHEXA R$ 490,00\s\nPNEUMO 20V R$ 570,00\s\nROTA VIRUS R$ 330,00\s\nVACINA PARA A MENOR - ALICE SILVA DN. 22/02/2021\s\nINFLUENZA R$ 140,00`, tomador `JOÃO SILVA` with accent) -> `titularValorCents: 14000`, 3 dependents: LUANA (14000), LUCAS (139000), ALICE (14000).
   10. **Name-only patterns** (`Paciente: Maria Silva`, `Atendimento para João Pedro`, `Dependente: Ana`, `Consulta - Lucas`) -> detected with `flags: ['so_nome']`, `cpf: undefined`, `nascimento: undefined`.
   11. **Invalid CPF in description** (`Paciente: Pedro Rocha CPF 123.456.789-00 DN 01/02/2020`) -> `cpf: undefined`, `flags` includes `'cpf_invalido'`, `invalidCpfs` includes `'123.456.789-00'`.
   12. **2-digit year DN** (`Paciente: Enzo Lima DN 15/03/21`) -> `nascimento: '15/03/2021'`.
@@ -374,11 +374,11 @@
 
 - [ ] **Step 1: Write failing tests in `src/export/__tests__/export.test.ts`**
   1. **Header detection & dual-VALOR auto-mapping**: build an in-memory `.xlsx` with ExcelJS having title rows 1–2, blank row 3, headers on row 4 (`NFS`, `      CPF TITULAR`, `NOME TITULAR`, `VALOR`, `DT NASC.DEP.`, `    CPF/DEP.`, `NOME DEPENDENTE`, `VALOR`), plus a hidden second sheet and 50 pre-styled empty rows (simulating Nape's 4,713 empty rows!). Assert `detectTemplateHeaders` finds `headerRow: 4`, `dataStartRow: 5`, all 8 columns, and maps `D -> valor_titular`, `H -> valor_dependente`.
-  2. **ExcelJS fill preserving template**: call `exportDmedXlsx(sampleRows, config, templateBuffer)` with 1 titular row (`valorTitularCents: 127000`) and 1 dependent row (`valorDependenteCents: 50000`, `cpfDependente: undefined`, `nascDependente: '05/05/2025'`). Re-read output with ExcelJS:
+  2. **ExcelJS fill preserving template**: call `exportDmedXlsx(sampleRows, config, templateBuffer)` with 1 titular row (`valorTitularCents: 127000`) and 1 dependent row (`valorDependenteCents: 50000`, `cpfDependente: undefined`, `nascDependente: '08/02/2025'`). Re-read output with ExcelJS:
      - Row 1 title intact, row 4 headers intact, hidden sheet still hidden, column widths preserved.
      - Data written at rows **5 and 6** (NOT appended after row 50!).
      - Row 5: `D5 === 1270`, `H5` empty (`null`/`undefined`), dependent cols empty.
-     - Row 6: `B6`/`C6` repeat titular, `D6` empty, `E6 === '05/05/2025'`, `F6` empty (absent CPF), `H6 === 500`.
+     - Row 6: `B6`/`C6` repeat titular, `D6` empty, `E6 === '08/02/2025'`, `F6` empty (absent CPF), `H6 === 500`.
   3. **ExcelJS default workbook (no templateBuffer)**: generates valid `.xlsx` with Nape headers at row 4 and data starting row 5.
   4. **CSV export**: starts with `\uFEFF`, uses `;` separator, formats `127000` as `1270,00`, blank fields empty (no `"N/A"`).
   5. **Audit workbook**: re-read with SheetJS; verify sheets `Ignoradas`, `Revisão`, `Erros` with expected row contents.

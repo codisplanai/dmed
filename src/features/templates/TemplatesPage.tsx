@@ -10,8 +10,10 @@ import { formatCnpj } from '@/engine/br';
 import type { ColumnMapping, CompanyOption, DmedField, TemplateOption } from '@/engine/types';
 import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
 import { detectTemplateHeaders, type DetectedTemplate } from '@/export/headers';
+import { assertSpreadsheetUpload } from '@/lib/fileGuards';
 import {
   deleteTemplate,
+  TEMPLATE_NAME_MAX,
   listTemplates,
   uploadAndSaveTemplate,
 } from '@/features/templates/templatesApi';
@@ -136,6 +138,7 @@ export function ColumnMapperForm({
           <Label htmlFor="template-name">Nome do modelo</Label>
           <Input
             id="template-name"
+            maxLength={TEMPLATE_NAME_MAX}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Ex.: Planilha Clínica Nape"
@@ -264,6 +267,7 @@ export function TemplatesPage({
     try {
       const buffer = await file.arrayBuffer();
       const fileType: 'xlsx' | 'csv' = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
+      assertSpreadsheetUpload(file.name, buffer, fileType);
       const detected = detectTemplateHeaders(buffer, fileType);
       const defaultName = file.name.replace(/\.(xlsx|csv)$/i, '');
       setPending({ file, fileType, buffer, detected, defaultName });

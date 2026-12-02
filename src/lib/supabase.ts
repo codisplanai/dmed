@@ -9,7 +9,8 @@ export function createSupabaseClient(
   if (!cleanUrl || !cleanKey) {
     return null;
   }
-  return createClient(cleanUrl, cleanKey);
+  // PKCE keeps tokens out of the URL in e-mail confirmation links (audit point 14)
+  return createClient(cleanUrl, cleanKey, { auth: { flowType: 'pkce' } });
 }
 
 export const supabase: SupabaseClient | null = createSupabaseClient(

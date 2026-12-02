@@ -103,7 +103,11 @@ export function App() {
 
   const handleSignOut = async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      // If revoking on the server fails (e.g. offline), still sign this device out (audit point 18)
+      await supabase.auth.signOut({ scope: 'local' });
+    }
   };
 
   return (

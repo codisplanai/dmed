@@ -1,4 +1,5 @@
 import type { ColumnMapping, DmedField, TemplateOption } from '@/engine/types';
+import { dataErrorMessage, storageErrorMessage } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 
 interface ColumnMappingRow {
@@ -22,6 +23,9 @@ interface SpreadsheetTemplateRow {
 
 const TEMPLATE_SELECT =
   'id, owner_id, company_id, name, storage_path, file_type, sheet_name, header_row, data_start_row, column_mappings(field, column_letter, header_label)';
+
+/** Mirrors the database CHECK constraints (migration 20261202000003). */
+export const TEMPLATE_NAME_MAX = 100;
 
 function requireSupabase() {
   if (!supabase) {
@@ -58,7 +62,7 @@ export async function listTemplates(): Promise<TemplateOption[]> {
     .order('name', { ascending: true });
 
   if (error) {
-    throw new Error(`Erro ao carregar modelos de planilha: ${error.message}`);
+    throw new Error(dataErrorMessage(error, 'carregar os modelos de planilha'));
   }
 
   return ((data ?? []) as SpreadsheetTemplateRow[]).map(mapTemplateRow);
@@ -80,11 +84,14 @@ export async function uploadAndSaveTemplate(params: {
   if (!cleanName) {
     throw new Error('Nome do modelo é obrigatório.');
   }
+  if (cleanName.length > TEMPLATE_NAME_MAX) {
+    throw new Error(`Nome do modelo deve ter no máximo ${TEMPLATE_NAME_MAX} caracteres.`);
+  }
 
   const storagePath = `${params.userId}/${crypto.randomUUID()}.${params.fileType}`;
   const contentType =
     params.fileType === 'csv'
-      ? 'text/csv;charset=utf-8'
+      ? 'text/csv'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
   const { error: uploadError } = await client.storage
@@ -92,7 +99,7 @@ export async function uploadAndSaveTemplate(params: {
     .upload(storagePath, params.file, { contentType, upsert: false });
 
   if (uploadError) {
-    throw new Error(`Erro ao enviar arquivo do modelo: ${uploadError.message}`);
+    throw new Error(storageErrorMessage(uploadError, 'enviar o arquivo do modelo'));
   }
 
   const { data: insertedTemplate, error: templateError } = await client
@@ -114,9 +121,7 @@ export async function uploadAndSaveTemplate(params: {
 
   if (templateError || !insertedTemplate) {
     await client.storage.from('templates').remove([storagePath]);
-    throw new Error(
-      `Erro ao salvar metadados do modelo: ${templateError?.message ?? 'registro não retornado.'}`,
-    );
+    throw new Error(`Erro ao salvar metadados do modelo. ${dataErrorMessage(templateError, 'salvar o modelo')}`);
   }
 
   const mappingRows = params.mappings.map((m) => ({
@@ -131,7 +136,7 @@ export async function uploadAndSaveTemplate(params: {
     if (mappingsError) {
       await client.from('spreadsheet_templates').delete().eq('id', insertedTemplate.id);
       await client.storage.from('templates').remove([storagePath]);
-      throw new Error(`Erro ao salvar mapeamento de colunas: ${mappingsError.message}`);
+      throw new Error(dataErrorMessage(mappingsError, 'salvar o mapeamento de colunas'));
     }
   }
 
@@ -145,7 +150,7 @@ export async function downloadTemplateBuffer(storagePath: string): Promise<Array
   const client = requireSupabase();
   const { data, error } = await client.storage.from('templates').download(storagePath);
   if (error || !data) {
-    throw new Error(`Erro ao baixar arquivo do modelo: ${error?.message ?? 'arquivo vazio.'}`);
+    throw new Error(storageErrorMessage(error, 'baixar o arquivo do modelo'));
   }
   return await data.arrayBuffer();
 }
@@ -154,14 +159,14 @@ export async function deleteTemplate(id: string, storagePath?: string | null): P
   const client = requireSupabase();
   const { error } = await client.from('spreadsheet_templates').delete().eq('id', id);
   if (error) {
-    throw new Error(`Erro ao excluir modelo: ${error.message}`);
+    throw new Error(dataErrorMessage(error, 'excluir o modelo'));
   }
 
   if (storagePath) {
     const { error: storageError } = await client.storage.from('templates').remove([storagePath]);
     if (storageError) {
       throw new Error(
-        `Modelo removido, mas falhou ao limpar arquivo no Storage: ${storageError.message}`,
+        `Modelo removido, mas ${storageErrorMessage(storageError, 'limpar o arquivo no Storage').toLowerCase()}`,
       );
     }
   }
