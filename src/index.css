@@ -28,6 +28,57 @@
   --radius: 0.5rem;
 }
 
+/*
+ * Dark theme: the app styles everything with the slate ramp, white and a few
+ * semantic hues. Instead of sprinkling dark: variants, the same tokens are
+ * remapped to a graphite ramp, so "white" is the card surface and slate-900
+ * becomes the light ink. Primary buttons and the logo stamp invert on their own.
+ */
+.dark {
+  color-scheme: dark;
+
+  --color-white: #19191b;
+  --color-slate-50: #141415;
+  --color-slate-100: #232325;
+  --color-slate-200: #2e2e31;
+  --color-slate-300: #3c3c40;
+  --color-slate-400: #66666c;
+  --color-slate-500: #8b8b91;
+  --color-slate-600: #a1a1a6;
+  --color-slate-700: #bcbcc1;
+  --color-slate-800: #d6d6da;
+  --color-slate-900: #ededed;
+  --color-slate-950: #000000;
+
+  --color-amber-50: #261d0e;
+  --color-amber-100: #33260f;
+  --color-amber-200: #4d3912;
+  --color-amber-300: #6b4f16;
+  --color-amber-400: #c9971f;
+  --color-amber-500: #e0a92a;
+  --color-amber-700: #f0bf5c;
+  --color-amber-900: #f6d58f;
+
+  --color-emerald-50: #0e241a;
+  --color-emerald-200: #1d4d37;
+  --color-emerald-500: #4cc38a;
+  --color-emerald-700: #74d6a6;
+
+  --color-red-50: #2a1415;
+  --color-red-200: #5a2427;
+  --color-red-600: #e5484d;
+  --color-red-700: #f07074;
+  --color-red-900: #f6b1b3;
+
+  --background: 240 3% 8%;
+  --foreground: 0 0% 93%;
+  --border: 240 3% 19%;
+  --input: 240 3% 19%;
+  --ring: 0 0% 93%;
+
+  --tw-ring-offset-color: var(--color-white);
+}
+
 @layer base {
   * {
     border-color: hsl(var(--border));
