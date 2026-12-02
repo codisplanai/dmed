@@ -21,13 +21,13 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 max-w-[1600px] flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
             <NavLink to="/" className="flex items-center gap-2.5 font-semibold text-slate-900">
               <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-white">
                 <FileSpreadsheet className="h-4 w-4" />
               </span>
-              <span className="text-base tracking-tight">Dmed NFS-e</span>
+              <span className="text-base">Dmed NFS-e</span>
             </NavLink>
 
             {!hideNav && (
@@ -54,14 +54,17 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Processamento 100% local</span>
+            <div
+              className="flex items-center gap-1.5 text-xs text-slate-500"
+              title="Nenhum XML ou dado de paciente sai do navegador"
+            >
+              <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
+              <span>Processamento local</span>
             </div>
 
             {userEmail && (
               <div className="flex items-center gap-2 text-xs text-slate-600">
-                <span className="max-w-[200px] truncate font-medium text-slate-800">
+                <span className="max-w-[200px] truncate text-slate-700">
                   {userEmail}
                 </span>
                 {onSignOut && (
@@ -76,7 +79,7 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">{children}</main>
     </div>
   );
 }

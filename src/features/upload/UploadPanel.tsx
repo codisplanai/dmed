@@ -47,6 +47,7 @@ export function UploadPanel({
   onFilesSelected,
 }: UploadPanelProps) {
   const [isDragging, setIsDragging] = useState(false);
+  const compact = retainedFilesCount > 0;
 
   const handleBatchInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files ? Array.from(event.target.files) : [];
@@ -100,7 +101,7 @@ export function UploadPanel({
       <CardHeader className="pb-4">
         <CardTitle>Extração de NFS-e para DMED</CardTitle>
         <CardDescription>
-          Selecione a empresa/modelo e envie arquivos .xml ou .zip. Nenhum XML ou dado de paciente sai do navegador.
+          Escolha a empresa e o modelo e envie os XMLs ou um .zip. Nenhum XML ou dado de paciente sai do navegador
         </CardDescription>
       </CardHeader>
 
@@ -206,22 +207,27 @@ export function UploadPanel({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           className={cn(
-            'flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-8 text-center transition-colors cursor-pointer',
+            'flex cursor-pointer items-center justify-center rounded-lg border border-dashed text-center transition-colors',
+            compact ? 'flex-row gap-3 px-4 py-3' : 'flex-col gap-2 px-6 py-8',
             isDragging
               ? 'border-slate-900 bg-slate-100'
               : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50',
             isProcessing && 'pointer-events-none opacity-60',
           )}
         >
-          <UploadCloud className="h-8 w-8 text-slate-500" />
+          <UploadCloud
+            className={cn('shrink-0 text-slate-500', compact ? 'h-4 w-4' : 'h-6 w-6')}
+            strokeWidth={1.5}
+          />
           <span className="text-sm font-medium text-slate-900">
             {isProcessing
-              ? 'Processando arquivos no navegador...'
+              ? 'Processando arquivos no navegador…'
               : 'Arraste arquivos .xml ou .zip aqui ou clique para selecionar'}
           </span>
           <span className="text-xs text-slate-500">
-            Suporta layouts ABRASF e Padrão Nacional, inclusive múltiplos XMLs dentro de arquivos .zip
-            {retainedFilesCount > 0 ? ` • ${retainedFilesCount} arquivo(s) em memória` : ''}
+            {compact
+              ? `${retainedFilesCount} arquivo${retainedFilesCount === 1 ? '' : 's'} em memória · enviar outro lote substitui o atual`
+              : 'Layouts ABRASF e Padrão Nacional, inclusive vários XMLs dentro de um .zip'}
           </span>
           <input
             id="xml-upload-input"

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ChevronDown,
   ChevronUp,
   Download,
@@ -96,6 +95,20 @@ function formatMoneyDraft(cents: number | undefined): string {
   return (cents / 100).toFixed(2).replace('.', ',');
 }
 
+/** Display format with thousand separators, e.g. 1.270,00 */
+function formatMoneyDisplay(cents: number | undefined): string {
+  if (cents === undefined) return '';
+  return (cents / 100).toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/** Grid cells read as table text until hovered or focused. */
+const CELL_INPUT_CLASS =
+  'h-8 border-transparent bg-transparent px-2 hover:border-slate-200 focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-slate-900/10 focus-visible:ring-offset-0';
+const MONO_CELL_CLASS = 'font-mono text-[13px] tabular-nums';
+
 function MoneyCellInput({
   valueCents,
   ariaLabel,
@@ -106,11 +119,11 @@ function MoneyCellInput({
   onCommit: (cents: number | undefined) => void;
 }) {
   const [isFocused, setIsFocused] = useState(false);
-  const [draft, setDraft] = useState(() => formatMoneyDraft(valueCents));
+  const [draft, setDraft] = useState(() => formatMoneyDisplay(valueCents));
 
   useEffect(() => {
     if (!isFocused) {
-      setDraft(formatMoneyDraft(valueCents));
+      setDraft(formatMoneyDisplay(valueCents));
     }
   }, [valueCents, isFocused]);
 
@@ -144,9 +157,9 @@ function MoneyCellInput({
       if (parsed !== valueCents) {
         onCommit(parsed);
       }
-      setDraft(formatMoneyDraft(parsed));
+      setDraft(formatMoneyDisplay(parsed));
     } else {
-      setDraft(formatMoneyDraft(valueCents));
+      setDraft(formatMoneyDisplay(valueCents));
     }
   };
 
@@ -156,10 +169,13 @@ function MoneyCellInput({
       inputMode="decimal"
       aria-label={ariaLabel}
       value={draft}
-      onFocus={() => setIsFocused(true)}
+      onFocus={() => {
+        setIsFocused(true);
+        setDraft(formatMoneyDraft(valueCents));
+      }}
       onChange={handleChange}
       onBlur={handleBlur}
-      className="h-8 min-w-[96px] text-right tabular-nums"
+      className={cn(CELL_INPUT_CLASS, MONO_CELL_CLASS, 'text-right')}
     />
   );
 }
@@ -180,6 +196,7 @@ function RequiredTextCellInput({
       type="text"
       aria-label={ariaLabel}
       value={value}
+      title={value || undefined}
       onChange={(e) => onCommit(e.target.value)}
       onBlur={(e) => {
         const trimmed = e.target.value.trim();
@@ -187,7 +204,7 @@ function RequiredTextCellInput({
           onCommit(trimmed);
         }
       }}
-      className={cn('h-8', className)}
+      className={cn(CELL_INPUT_CLASS, className)}
     />
   );
 }
@@ -208,6 +225,7 @@ function OptionalTextCellInput({
       type="text"
       aria-label={ariaLabel}
       value={value ?? ''}
+      title={value || undefined}
       onChange={(e) => {
         const raw = e.target.value;
         onCommit(raw === '' ? undefined : raw);
@@ -219,7 +237,7 @@ function OptionalTextCellInput({
           onCommit(normalized);
         }
       }}
-      className={cn('h-8', className)}
+      className={cn(CELL_INPUT_CLASS, className)}
     />
   );
 }
@@ -337,19 +355,32 @@ export function AuditGrid({
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full min-w-[1180px] table-fixed border-collapse text-left text-xs">
+              {/* Fixed widths for figures; names share the remaining space */}
+              <colgroup>
+                <col className="w-[72px]" />
+                <col className="w-[136px]" />
+                <col />
+                <col className="w-[112px]" />
+                <col className="w-[104px]" />
+                <col className="w-[136px]" />
+                <col />
+                <col className="w-[112px]" />
+                <col className="w-[112px]" />
+                <col className="w-[56px]" />
+              </colgroup>
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                  <th className="px-2.5 py-2 font-semibold">Nota</th>
-                  <th className="px-2.5 py-2 font-semibold">CPF Titular</th>
-                  <th className="px-2.5 py-2 font-semibold">Nome Titular</th>
-                  <th className="px-2.5 py-2 text-right font-semibold">Valor Titular</th>
-                  <th className="px-2.5 py-2 font-semibold">Nasc. Dep.</th>
-                  <th className="px-2.5 py-2 font-semibold">CPF Dep.</th>
-                  <th className="px-2.5 py-2 font-semibold">Nome Dep.</th>
-                  <th className="px-2.5 py-2 text-right font-semibold">Valor Dep.</th>
-                  <th className="px-2.5 py-2 font-semibold">Auditoria</th>
-                  <th className="px-2.5 py-2 text-center font-semibold">Ações</th>
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                  <th className="px-3 py-2 font-medium">Nota</th>
+                  <th className="px-3 py-2 font-medium">CPF Titular</th>
+                  <th className="px-3 py-2 font-medium">Nome Titular</th>
+                  <th className="px-3 py-2 text-right font-medium">Valor Titular</th>
+                  <th className="px-3 py-2 font-medium">Nasc. Dep.</th>
+                  <th className="px-3 py-2 font-medium">CPF Dep.</th>
+                  <th className="px-3 py-2 font-medium">Nome Dep.</th>
+                  <th className="px-3 py-2 text-right font-medium">Valor Dep.</th>
+                  <th className="px-3 py-2 font-medium">Auditoria</th>
+                  <th className="px-3 py-2 text-center font-medium">Ações</th>
                 </tr>
               </thead>
 
@@ -374,40 +405,38 @@ export function AuditGrid({
                         key={`${batchRevision}:${row.id}`}
                         data-flagged={hasFlags ? 'true' : 'false'}
                         className={cn(
-                          'border-b border-slate-200 last:border-b-0',
-                          hasFlags
-                            ? 'border-l-4 border-l-amber-400 bg-amber-50/70'
-                            : 'bg-white hover:bg-slate-50/60',
+                          'border-b border-l-2 border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-slate-50',
+                          hasFlags ? 'border-l-amber-400' : 'border-l-transparent',
                         )}
                       >
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <RequiredTextCellInput
                             ariaLabel={DMED_FIELD_LABELS.nota}
                             value={row.nota}
                             onCommit={(val) => onUpdateRow(row.id, 'nota', val)}
-                            className="min-w-[78px]"
+                            className={MONO_CELL_CLASS}
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <RequiredTextCellInput
                             ariaLabel={DMED_FIELD_LABELS.cpf_titular}
                             value={row.cpfTitular}
                             onCommit={(val) => onUpdateRow(row.id, 'cpfTitular', val)}
-                            className="min-w-[132px] tabular-nums"
+                            className={MONO_CELL_CLASS}
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <RequiredTextCellInput
                             ariaLabel={DMED_FIELD_LABELS.nome_titular}
                             value={row.nomeTitular}
                             onCommit={(val) => onUpdateRow(row.id, 'nomeTitular', val)}
-                            className="min-w-[170px]"
+                            className="w-full"
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <MoneyCellInput
                             ariaLabel={DMED_FIELD_LABELS.valor_titular}
                             valueCents={row.valorTitularCents}
@@ -415,34 +444,34 @@ export function AuditGrid({
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <OptionalTextCellInput
                             ariaLabel={DMED_FIELD_LABELS.nasc_dependente}
                             value={row.nascDependente}
                             onCommit={(val) => onUpdateRow(row.id, 'nascDependente', val)}
-                            className="min-w-[108px] tabular-nums"
+                            className={MONO_CELL_CLASS}
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <OptionalTextCellInput
                             ariaLabel={DMED_FIELD_LABELS.cpf_dependente}
                             value={row.cpfDependente}
                             onCommit={(val) => onUpdateRow(row.id, 'cpfDependente', val)}
-                            className="min-w-[132px] tabular-nums"
+                            className={MONO_CELL_CLASS}
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <OptionalTextCellInput
                             ariaLabel={DMED_FIELD_LABELS.nome_dependente}
                             value={row.nomeDependente}
                             onCommit={(val) => onUpdateRow(row.id, 'nomeDependente', val)}
-                            className="min-w-[170px]"
+                            className="w-full"
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           <MoneyCellInput
                             ariaLabel={DMED_FIELD_LABELS.valor_dependente}
                             valueCents={row.valorDependenteCents}
@@ -450,22 +479,23 @@ export function AuditGrid({
                           />
                         </td>
 
-                        <td className="p-1.5">
+                        <td className="px-1 py-1">
                           {hasFlags ? (
                             <Popover>
                               <PopoverTrigger asChild>
                                 <button
                                   type="button"
                                   aria-label={`Revisar auditoria da nota ${row.nota || row.id}`}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-amber-900 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                                  className="inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-slate-800 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                                 >
-                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                  <span>Revisar ({row.flags.length})</span>
+                                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                                  <span>Revisar</span>
+                                  <span className="font-mono text-slate-500">{row.flags.length}</span>
                                 </button>
                               </PopoverTrigger>
                               <PopoverContent className="space-y-3 text-xs">
                                 <div className="space-y-0.5 border-b border-slate-200 pb-2">
-                                  <p className="font-semibold text-slate-900">
+                                  <p className="font-medium text-slate-900">
                                     Nota {row.nota || '—'}
                                     {row.numeroCompleto && row.numeroCompleto !== row.nota
                                       ? ` (${row.numeroCompleto})`
@@ -482,9 +512,9 @@ export function AuditGrid({
                                     return (
                                       <li
                                         key={flag}
-                                        className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-950"
+                                        className="rounded-md border border-slate-200 px-2.5 py-1.5 text-slate-700"
                                       >
-                                        <span className="font-semibold">{info.label}: </span>
+                                        <span className="font-medium text-slate-900">{info.label}: </span>
                                         <span>{info.description}</span>
                                       </li>
                                     );
@@ -493,13 +523,13 @@ export function AuditGrid({
 
                                 {row.invalidCpfs && row.invalidCpfs.length > 0 && (
                                   <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
-                                    <span className="font-semibold">CPFs inválidos: </span>
+                                    <span className="font-medium">CPFs inválidos: </span>
                                     <span>{row.invalidCpfs.join(', ')}</span>
                                   </div>
                                 )}
 
                                 <div className="space-y-1">
-                                  <p className="font-semibold text-slate-700">Discriminação original:</p>
+                                  <p className="font-medium text-slate-700">Discriminação original</p>
                                   <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
                                     {row.discriminacao || '(sem discriminação)'}
                                   </pre>
@@ -507,11 +537,14 @@ export function AuditGrid({
                               </PopoverContent>
                             </Popover>
                           ) : (
-                            <Badge variant="success">OK</Badge>
+                            <span className="inline-flex items-center gap-2 px-2 py-1 text-xs whitespace-nowrap text-slate-500">
+                              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                              OK
+                            </span>
                           )}
                         </td>
 
-                        <td className="p-1.5 text-center">
+                        <td className="px-1 py-1 text-center">
                           <Button
                             variant="ghost"
                             size="icon"
@@ -542,8 +575,8 @@ export function AuditGrid({
               onClick={() => setIssuesOpen((prev) => !prev)}
               className="flex w-full cursor-pointer items-center justify-between text-left"
             >
-              <span className="text-sm font-semibold text-slate-900">
-                Notas ignoradas &amp; Erros ({issueCount})
+              <span className="text-sm font-medium text-slate-900">
+                Notas ignoradas e erros ({issueCount})
               </span>
               {issuesOpen ? (
                 <ChevronUp className="h-4 w-4 text-slate-500" />
@@ -557,7 +590,7 @@ export function AuditGrid({
             <CardContent className="space-y-3 p-4 pt-0 text-sm">
               {skipped.length > 0 && (
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <h4 className="text-xs font-medium text-slate-500">
                     Notas ignoradas ({skipped.length})
                   </h4>
                   <ul className="space-y-1">
@@ -576,7 +609,7 @@ export function AuditGrid({
 
               {errors.length > 0 && (
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-semibold uppercase tracking-wide text-red-700">
+                  <h4 className="text-xs font-medium text-red-700">
                     Erros de leitura ({errors.length})
                   </h4>
                   <ul className="space-y-1">
@@ -585,7 +618,7 @@ export function AuditGrid({
                         key={`${err.arquivo}:${idx}`}
                         className="rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-900"
                       >
-                        <span className="font-semibold">{err.arquivo}: </span>
+                        <span className="font-medium">{err.arquivo}: </span>
                         <span>{err.erro}</span>
                       </li>
                     ))}
