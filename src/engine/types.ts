@@ -15,7 +15,9 @@ export type Flag =
   | 'valor_total_atribuido'
   | 'multiplos_sem_valor'
   | 'valores_parciais'
-  | 'soma_excede_total';
+  | 'soma_excede_total'
+  | 'rateio_igual'
+  | 'consultar_emitente';
 
 export interface NfseDoc {
   fileName: string;
@@ -112,11 +114,18 @@ export interface TemplateConfig {
   mappings: ColumnMapping[];
 }
 
+/** Optional parser behaviors; all disabled means the original parser behavior. */
+export interface ParserSettings {
+  /** Multiple dependents without individual values: split total equally when services match. */
+  dividirMultiplosDependentes: boolean;
+}
+
 export interface CompanyOption {
   id: string;
   cnpj: string;
   razaoSocial: string;
   nomeFantasia?: string;
+  settings?: ParserSettings;
 }
 
 export type TemplateOption = TemplateConfig & {

@@ -1,5 +1,6 @@
 import { digitsOnly, isValidCnpj } from '@/engine/br';
-import type { BatchStats } from '@/engine/types';
+import { normalizeParserSettings } from '@/engine/settings';
+import type { BatchStats, ParserSettings } from '@/engine/types';
 import { supabase } from '@/lib/supabase';
 
 export type PadraoXml = 'auto' | 'abrasf_1' | 'abrasf_2' | 'nacional';
@@ -13,6 +14,7 @@ export type CompanyRecord = {
   municipio?: string;
   uf?: string;
   padraoXml: PadraoXml;
+  settings: ParserSettings;
 };
 
 export type CompanyInput = {
@@ -23,6 +25,7 @@ export type CompanyInput = {
   municipio?: string;
   uf?: string;
   padraoXml: PadraoXml;
+  settings?: ParserSettings;
 };
 
 interface CompanyRow {
@@ -34,10 +37,11 @@ interface CompanyRow {
   municipio: string | null;
   uf: string | null;
   padrao_xml: PadraoXml;
+  settings: unknown;
 }
 
 const COMPANY_COLUMNS =
-  'id, owner_id, cnpj, razao_social, nome_fantasia, municipio, uf, padrao_xml';
+  'id, owner_id, cnpj, razao_social, nome_fantasia, municipio, uf, padrao_xml, settings';
 
 function requireSupabase() {
   if (!supabase) {
@@ -56,6 +60,7 @@ function mapCompanyRow(row: CompanyRow): CompanyRecord {
     municipio: row.municipio ?? undefined,
     uf: row.uf ?? undefined,
     padraoXml: row.padrao_xml,
+    settings: normalizeParserSettings(row.settings),
   };
 }
 
@@ -97,6 +102,7 @@ export async function upsertCompany(input: CompanyInput): Promise<CompanyRecord>
     municipio: input.municipio?.trim() || null,
     uf: ufClean || null,
     padrao_xml: input.padraoXml,
+    ...(input.settings ? { settings: normalizeParserSettings(input.settings) } : {}),
   };
 
   const query = input.id

@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { digitsOnly, formatCnpj, isValidCnpj } from '@/engine/br';
+import { normalizeParserSettings } from '@/engine/settings';
 import {
   deleteCompany,
   listCompanies,
@@ -55,6 +56,10 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
   const [municipio, setMunicipio] = useState(initial?.municipio ?? '');
   const [uf, setUf] = useState(initial?.uf ?? '');
   const [padraoXml, setPadraoXml] = useState<PadraoXml>(initial?.padraoXml ?? 'auto');
+  const initialSettings = normalizeParserSettings(initial?.settings);
+  const [dividirMultiplosDependentes, setDividirMultiplosDependentes] = useState(
+    initialSettings.dividirMultiplosDependentes,
+  );
   const [cnpjError, setCnpjError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -92,6 +97,7 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
         municipio: municipio.trim() || undefined,
         uf: cleanUf || undefined,
         padraoXml,
+        settings: { ...initialSettings, dividirMultiplosDependentes },
       });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Falha ao salvar empresa.');
@@ -192,6 +198,27 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
           ))}
         </select>
       </div>
+
+      <fieldset className="space-y-2 rounded-md border p-3">
+        <legend className="px-1 text-sm font-medium">Regras do parser</legend>
+        <label className="flex items-start gap-2 text-sm" htmlFor="company-dividir-dependentes">
+          <input
+            id="company-dividir-dependentes"
+            type="checkbox"
+            className="mt-0.5 h-4 w-4"
+            checked={dividirMultiplosDependentes}
+            onChange={(e) => setDividirMultiplosDependentes(e.target.checked)}
+          />
+          <span>
+            Dividir o valor da nota entre múltiplos dependentes
+            <span className="block text-xs text-muted-foreground">
+              Mesmo serviço (ex.: vacina pneumo): divide o total igualmente. Serviços diferentes:
+              não preenche valores e marca &quot;Consultar emitente&quot;. Desligado: comportamento
+              original.
+            </span>
+          </span>
+        </label>
+      </fieldset>
 
       <div className="flex justify-end gap-2 pt-2">
         {onCancel && (
@@ -324,6 +351,9 @@ export function CompaniesPage({ onCompaniesChanged }: CompaniesPageProps) {
                     </td>
                     <td className="px-4 py-2.5">
                       <Badge variant="secondary">{PADRAO_LABELS[company.padraoXml]}</Badge>
+                      {company.settings?.dividirMultiplosDependentes && (
+                        <Badge variant="outline" className="ml-1">Rateio de dependentes</Badge>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1">

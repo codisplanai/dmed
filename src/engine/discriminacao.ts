@@ -28,7 +28,7 @@ interface BlockFields {
   invalidCpfs: string[];
 }
 
-const PERSON_NOUNS =
+export const PERSON_NOUNS =
   'MENOR|MENORES|MENO|MENINO|MENINA|JOVEM|SENHORA|SENHOR|SRA|SR|PACIENTE|DEPENDENTE|FILHO|FILHA|BEBE|CRIANCA';
 
 const ROLE_OR_SEP_TAIL = `(?:[.,:\\s-]+(?:(?:O|A|OS|AS)\\b[.,:\\s-]+)?(?:${PERSON_NOUNS})\\b[.,:\\s-]*|(?:[.,:\\s-]+(?:O|A|OS|AS)\\b)?[.,:\\s-]+)`;
@@ -54,17 +54,17 @@ const COUNCIL_TERM_RE = /\b(?:CRM|RQE|RQN|CRO|CRP)\b/;
 const COUNCIL_SAFE_BREAK_RE =
   /(?:\b(?:DN|D\/N|NASC\w*|CPF|CONSULTA|COM)\b|\bD\.N\.?(?![A-Z])|R\s?\$)/;
 
-const CPF_RE =
+export const CPF_RE =
   /\bCPF\b[.: \t-]*(\d(?:[ \t.-]?\d){10})(?!\d)|(?<!\d)(\d{3}\.\d{3}\.\d{3}-\d{2})(?!\d)/gi;
 
-const DN_RE =
+export const DN_RE =
   /\b(?:D\/?N|D\.N\.|NASC(?:ID[OA](?:\([OA]\))?|\w*)(?:\s+EM)?)[.: \t-]*(\d{1,2}[\/\-.]\d{1,2}[\/\-.](?:\d{4}|\d{2}))(?![\d\/.-])/gi;
 
-const GENERIC_DATE_RE = /(?<!\d)\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}(?!\d)/g;
-const COUNCIL_SPAN_RE =
+export const GENERIC_DATE_RE = /(?<!\d)\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}(?!\d)/g;
+export const COUNCIL_SPAN_RE =
   /\b(?:CRM|RQE|RQN|CRO|CRP)\b[.: \t\/-]*[A-Z]{0,2}[.: \t\/-]*\d+(?:\s*\/\s*\d+)*/gi;
 
-const MONEY_RE =
+export const MONEY_RE =
   /(?:R\s?\$\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}|\d{1,3}(?:\.\d{3})*(?![\d.,])|\d+(?![\d.,])))|(?<![\d\/.,-])(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})(?![\d\/.,%-])/gi;
 
 const LEADING_ARTICLES = new Set(['DE', 'DA', 'DO', 'DOS', 'DAS', 'E', 'A', 'O', 'OS', 'AS']);

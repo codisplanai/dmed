@@ -373,6 +373,32 @@ describe('ProcessPage', () => {
     expect(downloadSpy.mock.calls[0][0]).toBeInstanceOf(Uint8Array);
   });
 
+  it('passes the selected company parser settings to batch processing (default when none)', async () => {
+    const user = userEvent.setup();
+    const spy = vi.spyOn(batchMod, 'processBatchFiles');
+    const companies: CompanyOption[] = [
+      {
+        id: 'c1',
+        cnpj: '11222333000181',
+        razaoSocial: 'Clínica Alpha',
+        settings: { dividirMultiplosDependentes: true },
+      },
+    ];
+
+    render(<ProcessPage companies={companies} />);
+    const fileInput = screen.getByLabelText(/arraste arquivos \.xml ou \.zip/i);
+    const file = new File([ABRASF_10_PREFIXED_XML], 'a.xml', { type: 'text/xml' });
+
+    await user.upload(fileInput, [file]);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][1]).toEqual({ dividirMultiplosDependentes: false });
+
+    await user.selectOptions(screen.getByLabelText(/empresa/i), 'c1');
+    await user.upload(fileInput, [file]);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+    expect(spy.mock.calls[1][1]).toEqual({ dividirMultiplosDependentes: true });
+  });
+
   it('catches unexpected errors when reading uploaded files and shows a user-visible alert', async () => {
     const user = userEvent.setup();
     vi.spyOn(batchMod, 'processBatchFiles').mockRejectedValueOnce(
