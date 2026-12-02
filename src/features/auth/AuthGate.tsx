@@ -1,0 +1,235 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { LogOut } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+
+export type AuthGateProps = {
+  children: ReactNode | ((user: User) => ReactNode);
+};
+
+export function AuthGate({ children }: AuthGateProps) {
+  const configured = isSupabaseConfigured();
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(configured);
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) {
+        setError(sessionError.message);
+      }
+      setUser(data.session?.user ?? null);
+      setLoading(false);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setUser(session?.user ?? null);
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  if (!configured || !supabase) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Cadastros na nuvem</CardTitle>
+          <CardDescription>
+            Empresas e modelos salvos exigem conexão opcional com Supabase.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Alert variant="warning">
+            <AlertTitle>Supabase não configurado</AlertTitle>
+            <AlertDescription>
+              Para habilitar autenticação e cadastros, crie um arquivo <code>.env</code> com{' '}
+              <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> (ou execute{' '}
+              <code>npx supabase start</code> para ambiente local). O processamento e a exportação em
+              &ldquo;Processar XMLs&rdquo; funcionam 100% no navegador sem configuração.
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent className="py-8 text-center text-sm text-slate-500">
+          Verificando sessão...
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) return;
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      const cleanEmail = email.trim();
+      if (mode === 'signin') {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (signInError) {
+          setError(signInError.message);
+        }
+      } else {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+        });
+        if (signUpError) {
+          setError(signUpError.message);
+        } else if (!data.session) {
+          setInfo('Conta criada. Verifique seu e-mail para confirmar o acesso.');
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  };
+
+  if (!user) {
+    return (
+      <Card className="mx-auto max-w-md">
+        <CardHeader>
+          <CardTitle>{mode === 'signin' ? 'Entrar na conta' : 'Criar conta'}</CardTitle>
+          <CardDescription>
+            Acesse sua conta para gerenciar empresas e modelos de planilha salvos.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div role="tablist" aria-label="Modo de acesso" className="flex rounded-md border border-slate-200 p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signin'}
+              onClick={() => {
+                setMode('signin');
+                setError(null);
+                setInfo(null);
+              }}
+              className={`flex-1 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                mode === 'signin' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              onClick={() => {
+                setMode('signup');
+                setError(null);
+                setInfo(null);
+              }}
+              className={`flex-1 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                mode === 'signup' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Criar conta
+            </button>
+          </div>
+
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          {info && (
+            <Alert>
+              <AlertDescription>{info}</AlertDescription>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="auth-email">E-mail</Label>
+              <Input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nome@empresa.com.br"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="auth-password">Senha</Label>
+              <Input
+                id="auth-password"
+                type="password"
+                required
+                minLength={6}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Mínimo 6 caracteres"
+              />
+            </div>
+
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting
+                ? 'Aguarde...'
+                : mode === 'signin'
+                  ? 'Entrar'
+                  : 'Cadastrar'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm">
+        <span className="text-slate-600">
+          Conectado como <strong className="text-slate-900">{user.email ?? user.id}</strong>
+        </span>
+        <Button variant="outline" size="sm" onClick={handleSignOut}>
+          <LogOut className="h-3.5 w-3.5" />
+          Sair
+        </Button>
+      </div>
+      {typeof children === 'function' ? children(user) : children}
+    </div>
+  );
+}

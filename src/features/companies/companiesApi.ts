@@ -1,0 +1,152 @@
+import { digitsOnly, isValidCnpj } from '@/engine/br';
+import type { BatchStats } from '@/engine/types';
+import { supabase } from '@/lib/supabase';
+
+export type PadraoXml = 'auto' | 'abrasf_1' | 'abrasf_2' | 'nacional';
+
+export type CompanyRecord = {
+  id: string;
+  ownerId: string;
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia?: string;
+  municipio?: string;
+  uf?: string;
+  padraoXml: PadraoXml;
+};
+
+export type CompanyInput = {
+  id?: string;
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia?: string;
+  municipio?: string;
+  uf?: string;
+  padraoXml: PadraoXml;
+};
+
+interface CompanyRow {
+  id: string;
+  owner_id: string;
+  cnpj: string;
+  razao_social: string;
+  nome_fantasia: string | null;
+  municipio: string | null;
+  uf: string | null;
+  padrao_xml: PadraoXml;
+}
+
+const COMPANY_COLUMNS =
+  'id, owner_id, cnpj, razao_social, nome_fantasia, municipio, uf, padrao_xml';
+
+function requireSupabase() {
+  if (!supabase) {
+    throw new Error('Supabase não configurado.');
+  }
+  return supabase;
+}
+
+function mapCompanyRow(row: CompanyRow): CompanyRecord {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    cnpj: row.cnpj,
+    razaoSocial: row.razao_social,
+    nomeFantasia: row.nome_fantasia ?? undefined,
+    municipio: row.municipio ?? undefined,
+    uf: row.uf ?? undefined,
+    padraoXml: row.padrao_xml,
+  };
+}
+
+export async function listCompanies(): Promise<CompanyRecord[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('companies')
+    .select(COMPANY_COLUMNS)
+    .order('razao_social', { ascending: true });
+
+  if (error) {
+    throw new Error(`Erro ao carregar empresas: ${error.message}`);
+  }
+
+  return ((data ?? []) as CompanyRow[]).map(mapCompanyRow);
+}
+
+export async function upsertCompany(input: CompanyInput): Promise<CompanyRecord> {
+  const client = requireSupabase();
+  const cnpj = digitsOnly(input.cnpj);
+  if (!isValidCnpj(cnpj)) {
+    throw new Error('CNPJ inválido. Informe os 14 dígitos de um CNPJ válido.');
+  }
+
+  const razaoSocial = input.razaoSocial.trim();
+  if (!razaoSocial) {
+    throw new Error('Razão Social é obrigatória.');
+  }
+
+  const ufClean = input.uf?.trim().toUpperCase();
+  if (ufClean && ufClean.length !== 2) {
+    throw new Error('UF deve conter exatamente 2 letras.');
+  }
+
+  const payload = {
+    cnpj,
+    razao_social: razaoSocial,
+    nome_fantasia: input.nomeFantasia?.trim() || null,
+    municipio: input.municipio?.trim() || null,
+    uf: ufClean || null,
+    padrao_xml: input.padraoXml,
+  };
+
+  const query = input.id
+    ? client.from('companies').update(payload).eq('id', input.id).select(COMPANY_COLUMNS).single()
+    : client.from('companies').insert(payload).select(COMPANY_COLUMNS).single();
+
+  const { data, error } = await query;
+
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error('Já existe uma empresa cadastrada com este CNPJ.');
+    }
+    throw new Error(`Erro ao salvar empresa: ${error.message}`);
+  }
+
+  return mapCompanyRow(data as CompanyRow);
+}
+
+export async function deleteCompany(id: string): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('companies').delete().eq('id', id);
+  if (error) {
+    throw new Error(`Erro ao excluir empresa: ${error.message}`);
+  }
+}
+
+/** Persist only aggregate numeric batch counters; never send XML or patient data. */
+export async function recordProcessingBatch(meta: {
+  companyId?: string;
+  templateId?: string;
+  stats: BatchStats;
+}): Promise<void> {
+  if (!supabase) return;
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) return;
+
+  const { error } = await supabase.from('processing_batches').insert({
+    company_id: meta.companyId || null,
+    template_id: meta.templateId || null,
+    total_files: meta.stats.arquivosLidos,
+    valid_notes: meta.stats.notasValidas,
+    skipped_notes: meta.stats.notasIgnoradas,
+    flagged_rows: meta.stats.linhasComRevisao,
+    total_value: Number((meta.stats.valorTotalCents / 100).toFixed(2)),
+  });
+
+  if (error) {
+    throw new Error(`Erro ao registrar resumo do lote: ${error.message}`);
+  }
+}

@@ -45,6 +45,23 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('exceljs')) return 'exceljs';
+          if (id.includes(`${path.sep}xlsx${path.sep}`) || id.includes('/xlsx/')) return 'xlsx';
+          if (id.includes('jszip')) return 'jszip';
+          if (id.includes('@supabase')) return 'supabase';
+          if (id.includes('react-dom') || id.includes('react-router') || id.includes(`${path.sep}react${path.sep}`) || id.includes('/react/')) {
+            return 'react-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

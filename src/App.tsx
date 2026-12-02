@@ -1,68 +1,108 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import type { CompanyOption, TemplateOption } from '@/engine/types';
+import { AuthGate } from '@/features/auth/AuthGate';
+import { listCompanies, recordProcessingBatch } from '@/features/companies/companiesApi';
+import { CompaniesPage } from '@/features/companies/CompaniesPage';
+import { listTemplates, downloadTemplateBuffer } from '@/features/templates/templatesApi';
+import { TemplatesPage } from '@/features/templates/TemplatesPage';
 import { ProcessPage } from '@/features/upload/ProcessPage';
-import { isSupabaseConfigured } from '@/lib/supabase';
-
-function CatalogPlaceholderPage({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  const configured = isSupabaseConfigured();
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {!configured ? (
-          <Alert variant="warning">
-            <AlertTitle>Supabase não configurado</AlertTitle>
-            <AlertDescription>
-              Configure <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> para habilitar os cadastros na nuvem. O processamento e a exportação em &ldquo;Processar XMLs&rdquo; continuam funcionando normalmente no navegador.
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <Alert>
-            <AlertTitle>Cadastro em implantação</AlertTitle>
-            <AlertDescription>
-              Esta tela de gerenciamento será conectada ao Supabase na próxima etapa.
-            </AlertDescription>
-          </Alert>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 export function App() {
+  const configured = isSupabaseConfigured();
+  const [user, setUser] = useState<User | null>(null);
+  const [companies, setCompanies] = useState<CompanyOption[]>([]);
+  const [templates, setTemplates] = useState<TemplateOption[]>([]);
+
+  const refreshCatalog = useCallback(async () => {
+    if (!supabase) {
+      setCompanies([]);
+      setTemplates([]);
+      return;
+    }
+    try {
+      const [nextCompanies, nextTemplates] = await Promise.all([
+        listCompanies(),
+        listTemplates(),
+      ]);
+      setCompanies(nextCompanies);
+      setTemplates(nextTemplates);
+    } catch {
+      // Keep "/" offline-resilient if cloud catalog cannot be fetched
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const nextUser = data.session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) {
+        void refreshCatalog();
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) {
+        void refreshCatalog();
+      } else {
+        setCompanies([]);
+        setTemplates([]);
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [refreshCatalog]);
+
+  const isCloudReady = configured && user !== null;
+
   return (
     <BrowserRouter>
       <Layout>
         <Routes>
-          <Route path="/" element={<ProcessPage />} />
+          <Route
+            path="/"
+            element={
+              <ProcessPage
+                companies={companies}
+                templates={templates}
+                loadTemplateBuffer={isCloudReady ? downloadTemplateBuffer : undefined}
+                onBatchProcessed={isCloudReady ? recordProcessingBatch : undefined}
+              />
+            }
+          />
           <Route
             path="/empresas"
             element={
-              <CatalogPlaceholderPage
-                title="Empresas"
-                description="Cadastro opcional de empresas prestadoras para seleção rápida nos lotes DMED."
-              />
+              <AuthGate>
+                <CompaniesPage onCompaniesChanged={refreshCatalog} />
+              </AuthGate>
             }
           />
           <Route
             path="/modelos"
             element={
-              <CatalogPlaceholderPage
-                title="Modelos de Planilha"
-                description="Biblioteca opcional de planilhas-modelo .xlsx/.csv com mapeamento de colunas."
-              />
+              <AuthGate>
+                {(authedUser) => (
+                  <TemplatesPage
+                    userId={authedUser.id}
+                    companies={companies}
+                    onTemplatesChanged={refreshCatalog}
+                  />
+                )}
+              </AuthGate>
             }
           />
         </Routes>
