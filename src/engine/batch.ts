@@ -4,6 +4,7 @@ import { parseDiscriminacao } from './discriminacao';
 import { filterNfseDocs } from './filters';
 import { assertXmlSize, assertZipUpload, UPLOAD_LIMITS } from '@/lib/fileGuards';
 import { parseNfseXml } from './nfse';
+import { rowNeedsReview } from './flags';
 import { DEFAULT_PARSER_SETTINGS } from './settings';
 import type { BatchError, BatchResult, DmedRow, NfseDoc, ParserSettings } from './types';
 
@@ -110,7 +111,7 @@ export function processBatchInputs(
   }
 
   const arquivosLidos = inputs.filter((i) => i.name.toLowerCase().endsWith('.xml')).length;
-  const linhasComRevisao = rows.filter((r) => r.flags.length > 0).length;
+  const linhasComRevisao = rows.filter(rowNeedsReview).length;
 
   return {
     rows,

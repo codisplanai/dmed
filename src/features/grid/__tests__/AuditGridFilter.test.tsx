@@ -99,4 +99,43 @@ describe('AuditGrid filters', () => {
     expect(screen.getByText(/nenhuma linha neste filtro/i)).toBeInTheDocument();
     expect(within(bar).getByRole('button', { name: /informações vazias \(0\)/i })).toBeInTheDocument();
   });
+
+  it('renders solo valor_total_atribuido row as OK without review flag styling', () => {
+    const soloRow = row({
+      id: 'solo',
+      nomeTitular: 'SOLO OK',
+      nomeDependente: 'DEP',
+      cpfDependente: '111.444.777-35',
+      valorDependenteCents: 1000,
+      flags: ['valor_total_atribuido'],
+    });
+    render(
+      <AuditGrid
+        batchRevision={1}
+        rows={[soloRow]}
+        skipped={[]}
+        errors={[]}
+        isDirty={false}
+        hasFilesInMemory={false}
+        isProcessing={false}
+        isExportingXlsx={false}
+        exportError={null}
+        onUpdateRow={() => {}}
+        onAddRow={() => {}}
+        onDeleteRow={() => {}}
+        onReprocess={() => {}}
+        onExportXlsx={() => {}}
+        onExportCsv={() => {}}
+        onExportAudit={() => {}}
+      />,
+    );
+
+    const bar = screen.getByRole('group', { name: /filtrar linhas/i });
+    expect(within(bar).getByRole('button', { name: /revisar \(0\)/i })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: /^ok \(1\)/i })).toBeInTheDocument();
+
+    const bodyRow = screen.getAllByRole('row')[1];
+    expect(bodyRow).toHaveAttribute('data-flagged', 'false');
+    expect(within(bodyRow).getByText('OK')).toBeInTheDocument();
+  });
 });
