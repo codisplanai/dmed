@@ -76,6 +76,18 @@ describe('processBatchInputs', () => {
     expect(result.rows[0].flags).toEqual(['valor_total_atribuido']);
     expect(result.stats.linhasComRevisao).toBe(0);
   });
+
+  it('flags titular row for review when a non-tomador CPF cannot be linked to any dependent', () => {
+    const unlinkedXml = REVIEW_FLAG_XML.replace(
+      'CONSULTA; PACIENTE: LUCAS TESTE',
+      'CONSULTA MEDICA CPF 111.444.777-35',
+    );
+    const result = processBatchInputs([{ name: 'unlinked.xml', content: unlinkedXml }]);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].nomeDependente).toBeUndefined();
+    expect(result.rows[0].flags).toContain('evidencia_nao_vinculada');
+    expect(result.stats.linhasComRevisao).toBe(1);
+  });
 });
 
 describe('expandUploadedFiles & processBatchFiles', () => {

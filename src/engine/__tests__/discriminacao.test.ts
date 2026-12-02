@@ -436,4 +436,112 @@ describe('parseDiscriminacao', () => {
       dependentes: [],
     });
   });
+
+  it('extracts dependent from REALIZADOS POR: and supports newline between CPF: and digits while excluding doctor', () => {
+    const raw =
+      'SERVILOS MEDICOS PRESTADOS POR DRA LUCIANA TESTE - CRM:11462\nREALIZADOS POR: JOANA ROSA DE JESUS TESTE CPF:\n11144477735';
+    const result = parseDiscriminacao(raw, 'CARLOS TESTE', '52998224725');
+
+    expect(result.dependentes).toHaveLength(1);
+    expect(result.dependentes[0]).toMatchObject({
+      nome: 'JOANA ROSA DE JESUS TESTE',
+      cpf: '111.444.777-35',
+      flags: [],
+    });
+    expect(result.titularFlags).toBeUndefined();
+  });
+
+  it('uses reverse CPF/DN anchors to extract dependents regardless of unknown prefix or line break', () => {
+    const r1 = parseDiscriminacao(
+      'CONSULTA MEDICA - MARIA CLARA SOUZA CPF 111.444.777-35',
+      'CARLOS SOUZA',
+      '52998224725',
+    );
+    expect(r1.dependentes).toHaveLength(1);
+    expect(r1.dependentes[0]).toMatchObject({
+      nome: 'MARIA CLARA SOUZA',
+      cpf: '111.444.777-35',
+      flags: [],
+    });
+
+    const r2 = parseDiscriminacao(
+      'EXAME LABORATORIAL, PEDRO HENRIQUE LIMA DN 10/05/2018',
+      'CARLOS LIMA',
+      '52998224725',
+    );
+    expect(r2.dependentes).toHaveLength(1);
+    expect(r2.dependentes[0]).toMatchObject({
+      nome: 'PEDRO HENRIQUE LIMA',
+      nascimento: '10/05/2018',
+      flags: [],
+    });
+
+    const r3 = parseDiscriminacao(
+      'SERVICOS MEDICOS\nANA BEATRIZ COSTA\nCPF: 11144477735',
+      'CARLOS COSTA',
+      '52998224725',
+    );
+    expect(r3.dependentes).toHaveLength(1);
+    expect(r3.dependentes[0]).toMatchObject({
+      nome: 'ANA BEATRIZ COSTA',
+      cpf: '111.444.777-35',
+      flags: [],
+    });
+
+    const r4 = parseDiscriminacao(
+      'EM FAVOR DA MENOR JULIA ALVES DN 01/02/2021',
+      'CARLOS ALVES',
+      '52998224725',
+    );
+    expect(r4.dependentes).toHaveLength(1);
+    expect(r4.dependentes[0]).toMatchObject({
+      nome: 'JULIA ALVES',
+      nascimento: '01/02/2021',
+      flags: [],
+    });
+  });
+
+  it('does not treat a doctor followed by CPF as a dependent and treats matching tomadorCpf as titular', () => {
+    const docCpf = parseDiscriminacao(
+      'SERVICOS PRESTADOS POR DRA HELENA COSTA CPF 111.444.777-35',
+      'CARLOS TESTE',
+      '52998224725',
+    );
+    expect(docCpf.dependentes).toEqual([]);
+
+    const ownCpf = parseDiscriminacao(
+      'PACIENTE: JOAO S. SILVA CPF: 529.982.247-25 R$ 250,00',
+      'JOÃO SANTOS SILVA',
+      '52998224725',
+    );
+    expect(ownCpf.dependentes).toEqual([]);
+    expect(ownCpf.titularValorCents).toBe(25000);
+    expect(ownCpf.titularFlags).toBeUndefined();
+  });
+
+  it('flags evidencia_nao_vinculada when non-tomador CPF or unowned DN remains unlinked, but not for tomador CPF', () => {
+    const unlinkedCpf = parseDiscriminacao(
+      'CONSULTA MEDICA CPF 111.444.777-35',
+      'CARLOS TESTE',
+      '52998224725',
+    );
+    expect(unlinkedCpf.dependentes).toEqual([]);
+    expect(unlinkedCpf.titularFlags).toEqual(['evidencia_nao_vinculada']);
+
+    const unlinkedDn = parseDiscriminacao(
+      'CONSULTA PEDIATRICA DN 10/02/2020',
+      'CARLOS TESTE',
+      '52998224725',
+    );
+    expect(unlinkedDn.dependentes).toEqual([]);
+    expect(unlinkedDn.titularFlags).toEqual(['evidencia_nao_vinculada']);
+
+    const tomadorOwnCpf = parseDiscriminacao(
+      'CONSULTA MEDICA CPF 529.982.247-25',
+      'CARLOS TESTE',
+      '52998224725',
+    );
+    expect(tomadorOwnCpf.dependentes).toEqual([]);
+    expect(tomadorOwnCpf.titularFlags).toBeUndefined();
+  });
 });
