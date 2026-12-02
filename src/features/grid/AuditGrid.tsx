@@ -1,0 +1,517 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { parseBrMoneyCents } from '@/engine/br';
+import type { BatchError, DmedRow, Flag, SkipEntry } from '@/engine/types';
+import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
+import { cn } from '@/lib/utils';
+
+export type EditableDmedField =
+  | 'nota'
+  | 'cpfTitular'
+  | 'nomeTitular'
+  | 'valorTitularCents'
+  | 'nascDependente'
+  | 'cpfDependente'
+  | 'nomeDependente'
+  | 'valorDependenteCents';
+
+export interface AuditGridProps {
+  batchRevision: number;
+  rows: DmedRow[];
+  skipped: SkipEntry[];
+  errors: BatchError[];
+  isDirty: boolean;
+  hasFilesInMemory: boolean;
+  isProcessing: boolean;
+  isExportingXlsx: boolean;
+  exportError: string | null;
+  onUpdateRow: <K extends EditableDmedField>(id: string, field: K, value: DmedRow[K]) => void;
+  onAddRow: () => void;
+  onDeleteRow: (id: string) => void;
+  onReprocess: () => void;
+  onExportXlsx: () => void;
+  onExportCsv: () => void;
+  onExportAudit: () => void;
+}
+
+const FLAG_DETAILS: Record<Flag, { label: string; description: string }> = {
+  so_nome: {
+    label: 'Só nome',
+    description: 'Dependente identificado apenas pelo nome, sem CPF nem data de nascimento.',
+  },
+  cpf_invalido: {
+    label: 'CPF inválido',
+    description: 'CPF encontrado na discriminação falhou na validação de dígitos verificadores.',
+  },
+  rateio_diferenca: {
+    label: 'Diferença para titular',
+    description: 'Diferença entre o total da nota e a soma dos dependentes alocada ao titular.',
+  },
+  valor_total_atribuido: {
+    label: 'Valor total atribuído',
+    description: 'Valor total da nota atribuído ao único dependente sem valor explícito.',
+  },
+  multiplos_sem_valor: {
+    label: 'Múltiplos sem valor',
+    description: 'Vários dependentes sem valor individual; valor total mantido no titular para revisão.',
+  },
+  valores_parciais: {
+    label: 'Valores parciais',
+    description: 'Apenas parte dos dependentes possuía valor informado na discriminação.',
+  },
+  soma_excede_total: {
+    label: 'Soma excede total',
+    description: 'A soma dos valores extraídos da discriminação superou o valor total da NFS-e.',
+  },
+};
+
+function formatMoneyDraft(cents: number | undefined): string {
+  if (cents === undefined) return '';
+  return (cents / 100).toFixed(2).replace('.', ',');
+}
+
+function MoneyCellInput({
+  valueCents,
+  ariaLabel,
+  onCommit,
+}: {
+  valueCents: number | undefined;
+  ariaLabel: string;
+  onCommit: (cents: number | undefined) => void;
+}) {
+  const [isFocused, setIsFocused] = useState(false);
+  const [draft, setDraft] = useState(() => formatMoneyDraft(valueCents));
+
+  useEffect(() => {
+    if (!isFocused) {
+      setDraft(formatMoneyDraft(valueCents));
+    }
+  }, [valueCents, isFocused]);
+
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const next = event.target.value;
+    setDraft(next);
+    if (next.trim() === '') {
+      if (valueCents !== undefined) {
+        onCommit(undefined);
+      }
+      return;
+    }
+    const parsed = parseBrMoneyCents(next);
+    if (parsed !== undefined && parsed !== valueCents) {
+      onCommit(parsed);
+    }
+  };
+
+  const handleBlur = () => {
+    setIsFocused(false);
+    const trimmed = draft.trim();
+    if (trimmed === '') {
+      if (valueCents !== undefined) {
+        onCommit(undefined);
+      }
+      setDraft('');
+      return;
+    }
+    const parsed = parseBrMoneyCents(trimmed);
+    if (parsed !== undefined) {
+      if (parsed !== valueCents) {
+        onCommit(parsed);
+      }
+      setDraft(formatMoneyDraft(parsed));
+    } else {
+      setDraft(formatMoneyDraft(valueCents));
+    }
+  };
+
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      value={draft}
+      onFocus={() => setIsFocused(true)}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      className="h-8 min-w-[96px] text-right tabular-nums"
+    />
+  );
+}
+
+function OptionalTextCellInput({
+  value,
+  ariaLabel,
+  className,
+  onCommit,
+}: {
+  value: string | undefined;
+  ariaLabel: string;
+  className?: string;
+  onCommit: (next: string | undefined) => void;
+}) {
+  return (
+    <Input
+      type="text"
+      aria-label={ariaLabel}
+      value={value ?? ''}
+      onChange={(e) => {
+        const raw = e.target.value;
+        onCommit(raw === '' ? undefined : raw);
+      }}
+      onBlur={(e) => {
+        const trimmed = e.target.value.trim();
+        const normalized = trimmed === '' ? undefined : trimmed;
+        if (normalized !== value) {
+          onCommit(normalized);
+        }
+      }}
+      className={cn('h-8', className)}
+    />
+  );
+}
+
+export function AuditGrid({
+  batchRevision,
+  rows,
+  skipped,
+  errors,
+  isDirty,
+  hasFilesInMemory,
+  isProcessing,
+  isExportingXlsx,
+  exportError,
+  onUpdateRow,
+  onAddRow,
+  onDeleteRow,
+  onReprocess,
+  onExportXlsx,
+  onExportCsv,
+  onExportAudit,
+}: AuditGridProps) {
+  const issueCount = skipped.length + errors.length;
+  const [issuesOpen, setIssuesOpen] = useState(true);
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle>Grade de Conferência DMED ({rows.length} linha{rows.length === 1 ? '' : 's'})</CardTitle>
+            {isDirty && <Badge variant="warning">Editado manualmente</Badge>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={onAddRow}>
+              <Plus className="h-4 w-4" />
+              Adicionar linha
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!hasFilesInMemory || isProcessing}
+              onClick={onReprocess}
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reprocessar
+            </Button>
+
+            <Button variant="outline" size="sm" onClick={onExportAudit}>
+              <FileSpreadsheet className="h-4 w-4" />
+              Relatório Auditoria
+            </Button>
+
+            <Button variant="outline" size="sm" onClick={onExportCsv} disabled={rows.length === 0}>
+              <Download className="h-4 w-4" />
+              Exportar CSV
+            </Button>
+
+            <Button size="sm" onClick={onExportXlsx} disabled={rows.length === 0 || isExportingXlsx}>
+              <Download className="h-4 w-4" />
+              {isExportingXlsx ? 'Gerando XLSX...' : 'Exportar XLSX'}
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-3">
+          {exportError && (
+            <Alert variant="destructive">
+              <AlertDescription>{exportError}</AlertDescription>
+            </Alert>
+          )}
+
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                  <th className="px-2.5 py-2 font-semibold">Nota</th>
+                  <th className="px-2.5 py-2 font-semibold">CPF Titular</th>
+                  <th className="px-2.5 py-2 font-semibold">Nome Titular</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Valor Titular</th>
+                  <th className="px-2.5 py-2 font-semibold">Nasc. Dep.</th>
+                  <th className="px-2.5 py-2 font-semibold">CPF Dep.</th>
+                  <th className="px-2.5 py-2 font-semibold">Nome Dep.</th>
+                  <th className="px-2.5 py-2 text-right font-semibold">Valor Dep.</th>
+                  <th className="px-2.5 py-2 font-semibold">Auditoria</th>
+                  <th className="px-2.5 py-2 text-center font-semibold">Ações</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="px-4 py-8 text-center text-sm text-slate-500">
+                      Nenhuma linha na grade. Envie XMLs ou clique em &ldquo;Adicionar linha&rdquo;.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((row) => {
+                    const hasFlags = row.flags.length > 0;
+                    return (
+                      <tr
+                        key={`${batchRevision}:${row.id}`}
+                        data-flagged={hasFlags ? 'true' : 'false'}
+                        className={cn(
+                          'border-b border-slate-200 last:border-b-0',
+                          hasFlags
+                            ? 'border-l-4 border-l-amber-400 bg-amber-50/70'
+                            : 'bg-white hover:bg-slate-50/60',
+                        )}
+                      >
+                        <td className="p-1.5">
+                          <Input
+                            type="text"
+                            aria-label={DMED_FIELD_LABELS.nota}
+                            value={row.nota}
+                            onChange={(e) => onUpdateRow(row.id, 'nota', e.target.value)}
+                            className="h-8 min-w-[78px]"
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <Input
+                            type="text"
+                            aria-label={DMED_FIELD_LABELS.cpf_titular}
+                            value={row.cpfTitular}
+                            onChange={(e) => onUpdateRow(row.id, 'cpfTitular', e.target.value)}
+                            className="h-8 min-w-[132px] tabular-nums"
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <Input
+                            type="text"
+                            aria-label={DMED_FIELD_LABELS.nome_titular}
+                            value={row.nomeTitular}
+                            onChange={(e) => onUpdateRow(row.id, 'nomeTitular', e.target.value)}
+                            className="h-8 min-w-[170px]"
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <MoneyCellInput
+                            ariaLabel={DMED_FIELD_LABELS.valor_titular}
+                            valueCents={row.valorTitularCents}
+                            onCommit={(cents) => onUpdateRow(row.id, 'valorTitularCents', cents)}
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <OptionalTextCellInput
+                            ariaLabel={DMED_FIELD_LABELS.nasc_dependente}
+                            value={row.nascDependente}
+                            onCommit={(val) => onUpdateRow(row.id, 'nascDependente', val)}
+                            className="min-w-[108px] tabular-nums"
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <OptionalTextCellInput
+                            ariaLabel={DMED_FIELD_LABELS.cpf_dependente}
+                            value={row.cpfDependente}
+                            onCommit={(val) => onUpdateRow(row.id, 'cpfDependente', val)}
+                            className="min-w-[132px] tabular-nums"
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <OptionalTextCellInput
+                            ariaLabel={DMED_FIELD_LABELS.nome_dependente}
+                            value={row.nomeDependente}
+                            onCommit={(val) => onUpdateRow(row.id, 'nomeDependente', val)}
+                            className="min-w-[170px]"
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          <MoneyCellInput
+                            ariaLabel={DMED_FIELD_LABELS.valor_dependente}
+                            valueCents={row.valorDependenteCents}
+                            onCommit={(cents) => onUpdateRow(row.id, 'valorDependenteCents', cents)}
+                          />
+                        </td>
+
+                        <td className="p-1.5">
+                          {hasFlags ? (
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={`Revisar auditoria da nota ${row.nota || row.id}`}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-amber-900 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                                >
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                  <span>Revisar ({row.flags.length})</span>
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="space-y-3 text-xs">
+                                <div className="space-y-0.5 border-b border-slate-200 pb-2">
+                                  <p className="font-semibold text-slate-900">
+                                    Nota {row.nota || '—'}
+                                    {row.numeroCompleto && row.numeroCompleto !== row.nota
+                                      ? ` (${row.numeroCompleto})`
+                                      : ''}
+                                  </p>
+                                  <p className="truncate text-slate-500">
+                                    Arquivo: {row.arquivo || 'Linha manual'}
+                                  </p>
+                                </div>
+
+                                <ul className="space-y-1.5">
+                                  {row.flags.map((flag) => {
+                                    const info = FLAG_DETAILS[flag];
+                                    return (
+                                      <li
+                                        key={flag}
+                                        className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-950"
+                                      >
+                                        <span className="font-semibold">{info.label}: </span>
+                                        <span>{info.description}</span>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+
+                                {row.invalidCpfs && row.invalidCpfs.length > 0 && (
+                                  <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
+                                    <span className="font-semibold">CPFs inválidos: </span>
+                                    <span>{row.invalidCpfs.join(', ')}</span>
+                                  </div>
+                                )}
+
+                                <div className="space-y-1">
+                                  <p className="font-semibold text-slate-700">Discriminação original:</p>
+                                  <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
+                                    {row.discriminacao || '(sem discriminação)'}
+                                  </pre>
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          ) : (
+                            <Badge variant="success">OK</Badge>
+                          )}
+                        </td>
+
+                        <td className="p-1.5 text-center">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Excluir linha"
+                            title="Excluir linha"
+                            onClick={() => onDeleteRow(row.id)}
+                            className="text-slate-500 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {issueCount > 0 && (
+        <Card>
+          <CardHeader className="p-4">
+            <button
+              type="button"
+              aria-expanded={issuesOpen}
+              onClick={() => setIssuesOpen((prev) => !prev)}
+              className="flex w-full cursor-pointer items-center justify-between text-left"
+            >
+              <span className="text-sm font-semibold text-slate-900">
+                Notas ignoradas &amp; Erros ({issueCount})
+              </span>
+              {issuesOpen ? (
+                <ChevronUp className="h-4 w-4 text-slate-500" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-500" />
+              )}
+            </button>
+          </CardHeader>
+
+          {issuesOpen && (
+            <CardContent className="space-y-3 p-4 pt-0 text-sm">
+              {skipped.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Notas ignoradas ({skipped.length})
+                  </h4>
+                  <ul className="space-y-1">
+                    {skipped.map((entry, idx) => (
+                      <li
+                        key={`${entry.arquivo}:${entry.numeroCompleto}:${idx}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+                      >
+                        <span className="font-medium text-slate-900">{entry.mensagem}</span>
+                        <span className="text-slate-500">{entry.arquivo}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {errors.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-red-700">
+                    Erros de leitura ({errors.length})
+                  </h4>
+                  <ul className="space-y-1">
+                    {errors.map((err, idx) => (
+                      <li
+                        key={`${err.arquivo}:${idx}`}
+                        className="rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-900"
+                      >
+                        <span className="font-semibold">{err.arquivo}: </span>
+                        <span>{err.erro}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
