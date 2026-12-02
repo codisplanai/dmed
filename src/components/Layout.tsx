@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { FileSpreadsheet, ShieldCheck } from 'lucide-react';
+import { FileSpreadsheet, LogOut, ShieldCheck } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -9,7 +10,14 @@ const NAV_ITEMS = [
   { to: '/modelos', label: 'Modelos' },
 ] as const;
 
-export function Layout({ children }: { children: ReactNode }) {
+export type LayoutProps = {
+  children: ReactNode;
+  userEmail?: string | null;
+  onSignOut?: () => void;
+  hideNav?: boolean;
+};
+
+export function Layout({ children, userEmail, onSignOut, hideNav = false }: LayoutProps) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -22,30 +30,48 @@ export function Layout({ children }: { children: ReactNode }) {
               <span className="text-base tracking-tight">Dmed NFS-e</span>
             </NavLink>
 
-            <nav aria-label="Navegação principal" className="flex items-center gap-1">
-              {NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={({ isActive }) =>
-                    cn(
-                      'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-                    )
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
+            {!hideNav && (
+              <nav aria-label="Navegação principal" className="flex items-center gap-1">
+                {NAV_ITEMS.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/'}
+                    className={({ isActive }) =>
+                      cn(
+                        'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                      )
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                ))}
+              </nav>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Processamento 100% local</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>Processamento 100% local</span>
+            </div>
+
+            {userEmail && (
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span className="max-w-[200px] truncate font-medium text-slate-800">
+                  {userEmail}
+                </span>
+                {onSignOut && (
+                  <Button variant="outline" size="sm" onClick={onSignOut}>
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sair
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>

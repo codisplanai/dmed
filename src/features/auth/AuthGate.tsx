@@ -9,13 +9,25 @@ import { Label } from '@/components/ui/label';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 
 export type AuthGateProps = {
-  children: ReactNode | ((user: User) => ReactNode);
+  children?: ReactNode | ((user: User) => ReactNode);
+  title?: string;
+  description?: string;
+  showSessionBar?: boolean;
+  externalAuth?: { user: User | null; loading?: boolean };
 };
 
-export function AuthGate({ children }: AuthGateProps) {
+export function AuthGate({
+  children,
+  title,
+  description,
+  showSessionBar = true,
+  externalAuth,
+}: AuthGateProps) {
   const configured = isSupabaseConfigured();
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(configured);
+  const [internalUser, setInternalUser] = useState<User | null>(null);
+  const [internalLoading, setInternalLoading] = useState(configured && !externalAuth);
+  const user = externalAuth ? externalAuth.user : internalUser;
+  const loading = externalAuth ? Boolean(externalAuth.loading) : internalLoading;
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,8 +36,9 @@ export function AuthGate({ children }: AuthGateProps) {
   const [info, setInfo] = useState<string | null>(null);
 
   useEffect(() => {
+    if (externalAuth) return;
     if (!supabase) {
-      setLoading(false);
+      setInternalLoading(false);
       return;
     }
 
@@ -35,21 +48,21 @@ export function AuthGate({ children }: AuthGateProps) {
       if (sessionError) {
         setError(sessionError.message);
       }
-      setUser(data.session?.user ?? null);
-      setLoading(false);
+      setInternalUser(data?.session?.user ?? null);
+      setInternalLoading(false);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setUser(session?.user ?? null);
-      setLoading(false);
+      setInternalUser(session?.user ?? null);
+      setInternalLoading(false);
     });
 
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [externalAuth]);
 
   if (!configured || !supabase) {
     return (
@@ -119,16 +132,23 @@ export function AuthGate({ children }: AuthGateProps) {
 
   const handleSignOut = async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    setError(null);
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      setError(signOutError.message);
+    }
   };
 
   if (!user) {
     return (
       <Card className="mx-auto max-w-md">
         <CardHeader>
-          <CardTitle>{mode === 'signin' ? 'Entrar na conta' : 'Criar conta'}</CardTitle>
+          <CardTitle>
+            {mode === 'signin' ? (title ?? 'Entrar na conta') : 'Criar conta'}
+          </CardTitle>
           <CardDescription>
-            Acesse sua conta para gerenciar empresas e modelos de planilha salvos.
+            {description ??
+              'Acesse sua conta para gerenciar empresas e modelos de planilha salvos.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -218,8 +238,19 @@ export function AuthGate({ children }: AuthGateProps) {
     );
   }
 
+  const content = typeof children === 'function' ? children(user) : children;
+
+  if (!showSessionBar) {
+    return <>{content}</>;
+  }
+
   return (
     <div className="space-y-4">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm">
         <span className="text-slate-600">
           Conectado como <strong className="text-slate-900">{user.email ?? user.id}</strong>
@@ -229,7 +260,7 @@ export function AuthGate({ children }: AuthGateProps) {
           Sair
         </Button>
       </div>
-      {typeof children === 'function' ? children(user) : children}
+      {content}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
+import { Card, CardContent } from '@/components/ui/card';
 import type { CompanyOption, TemplateOption } from '@/engine/types';
 import { AuthGate } from '@/features/auth/AuthGate';
 import { listCompanies, recordProcessingBatch } from '@/features/companies/companiesApi';
@@ -14,6 +15,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 export function App() {
   const configured = isSupabaseConfigured();
   const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(configured);
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
   const catalogSeqRef = useRef(0);
@@ -41,7 +43,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
 
     let active = true;
     let authEventSeen = false;
@@ -52,6 +57,7 @@ export function App() {
       const nextUser = data.session?.user ?? null;
       activeUserId = nextUser?.id ?? null;
       setUser(nextUser);
+      setAuthLoading(false);
       if (nextUser) {
         void refreshCatalog();
       }
@@ -63,6 +69,7 @@ export function App() {
       const nextUser = session?.user ?? null;
       const nextUserId = nextUser?.id ?? null;
       setUser(nextUser);
+      setAuthLoading(false);
 
       if (!nextUser) {
         catalogSeqRef.current += 1;
@@ -92,45 +99,77 @@ export function App() {
   }, [refreshCatalog]);
 
   const isCloudReady = configured && user !== null;
+  const requiresAuth = configured && !user;
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  };
 
   return (
     <BrowserRouter>
-      <Layout>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <ProcessPage
-                companies={companies}
-                templates={templates}
-                loadTemplateBuffer={isCloudReady ? downloadTemplateBuffer : undefined}
-                onBatchProcessed={isCloudReady ? recordProcessingBatch : undefined}
-              />
-            }
-          />
-          <Route
-            path="/empresas"
-            element={
-              <AuthGate>
-                <CompaniesPage onCompaniesChanged={refreshCatalog} />
-              </AuthGate>
-            }
-          />
-          <Route
-            path="/modelos"
-            element={
-              <AuthGate>
-                {(authedUser) => (
-                  <TemplatesPage
-                    userId={authedUser.id}
-                    companies={companies}
-                    onTemplatesChanged={refreshCatalog}
-                  />
-                )}
-              </AuthGate>
-            }
-          />
-        </Routes>
+      <Layout
+        hideNav={requiresAuth}
+        userEmail={user?.email ?? user?.id ?? null}
+        onSignOut={user ? () => void handleSignOut() : undefined}
+      >
+        {configured && authLoading ? (
+          <Card className="mx-auto max-w-md">
+            <CardContent className="py-8 text-center text-sm text-slate-500">
+              Verificando sessão...
+            </CardContent>
+          </Card>
+        ) : requiresAuth ? (
+          <Routes>
+            <Route
+              path="*"
+              element={
+                <AuthGate
+                  title="Entrar no Dmed NFS-e"
+                  description="Acesse sua conta para processar XMLs e gerenciar empresas e modelos salvos."
+                  showSessionBar={false}
+                  externalAuth={{ user, loading: authLoading }}
+                />
+              }
+            />
+          </Routes>
+        ) : (
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <ProcessPage
+                  companies={companies}
+                  templates={templates}
+                  loadTemplateBuffer={isCloudReady ? downloadTemplateBuffer : undefined}
+                  onBatchProcessed={isCloudReady ? recordProcessingBatch : undefined}
+                />
+              }
+            />
+            <Route
+              path="/empresas"
+              element={
+                <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
+                  <CompaniesPage onCompaniesChanged={refreshCatalog} />
+                </AuthGate>
+              }
+            />
+            <Route
+              path="/modelos"
+              element={
+                <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
+                  {(authedUser) => (
+                    <TemplatesPage
+                      userId={authedUser.id}
+                      companies={companies}
+                      onTemplatesChanged={refreshCatalog}
+                    />
+                  )}
+                </AuthGate>
+              }
+            />
+          </Routes>
+        )}
       </Layout>
     </BrowserRouter>
   );

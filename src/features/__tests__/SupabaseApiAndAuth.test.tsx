@@ -236,6 +236,9 @@ describe('AuthGate (configured), companiesApi & templatesApi', () => {
       authCallback?.('SIGNED_OUT', null);
     });
 
+    expect(await screen.findByLabelText(/e-mail/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/empresa/i)).not.toBeInTheDocument();
+
     // Now the stale catalog request resolves with User A's company
     await act(async () => {
       companiesDeferred.resolve({
@@ -256,8 +259,46 @@ describe('AuthGate (configured), companiesApi & templatesApi', () => {
       templatesDeferred.resolve({ data: [], error: null });
     });
 
-    const companySelect = screen.getByLabelText(/empresa/i);
-    expect(companySelect).not.toHaveTextContent('Empresa Stale A');
+    // Still on login screen, and if User A signs back in with empty fresh catalog, stale company is absent
+    expect(screen.queryByText('Empresa Stale A')).not.toBeInTheDocument();
+  });
+
+  it('App shows login screen first on / when configured and unauthenticated, then unlocks after sign-in', async () => {
+    window.history.pushState({}, '', '/');
+
+    let authCallback: ((event: string, session: unknown) => void) | undefined;
+    mockState.onAuthStateChange.mockImplementation((cb: (event: string, session: unknown) => void) => {
+      authCallback = cb;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+
+    mockState.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    mockState.from.mockImplementation((table: string) => {
+      if (table === 'companies') {
+        return { select: () => ({ order: () => Promise.resolve({ data: [], error: null }) }) };
+      }
+      if (table === 'spreadsheet_templates') {
+        return {
+          select: () => ({
+            order: () => ({ order: () => Promise.resolve({ data: [], error: null }) }),
+          }),
+        };
+      }
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    render(<App />);
+
+    expect(await screen.findByLabelText(/e-mail/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/empresa/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      authCallback?.('SIGNED_IN', { user: { id: 'u-admin', email: 'admin@dmed.app' } });
+    });
+
+    expect(await screen.findByLabelText(/empresa/i)).toBeInTheDocument();
+    expect(screen.getByText('admin@dmed.app')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /sair/i })).toBeInTheDocument();
   });
 
   it('App ignores slow previous-account refreshCatalog resolution after switching accounts', async () => {
