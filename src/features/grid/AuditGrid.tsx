@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -19,6 +19,7 @@ import { parseBrMoneyCents } from '@/engine/br';
 import type { BatchError, DmedRow, Flag, SkipEntry } from '@/engine/types';
 import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
 import { cn } from '@/lib/utils';
+import { countByFilter, matchesRowFilter, ROW_FILTERS, type RowFilter } from './rowFilters';
 
 export type EditableDmedField =
   | 'nota'
@@ -243,18 +244,42 @@ export function AuditGrid({
 }: AuditGridProps) {
   const issueCount = skipped.length + errors.length;
   const [issuesOpen, setIssuesOpen] = useState(true);
+  const [filter, setFilter] = useState<RowFilter>('todos');
+
+  // A new batch always starts unfiltered
+  useEffect(() => {
+    setFilter('todos');
+  }, [batchRevision]);
+
+  const filterCounts = useMemo(() => countByFilter(rows), [rows]);
+  const visibleRows = useMemo(
+    () => (filter === 'todos' ? rows : rows.filter((row) => matchesRowFilter(row, filter))),
+    [rows, filter],
+  );
+
+  const handleAddRow = () => {
+    // Keep the new blank row visible
+    setFilter('todos');
+    onAddRow();
+  };
 
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <CardTitle>Grade de Conferência DMED ({rows.length} linha{rows.length === 1 ? '' : 's'})</CardTitle>
+            <CardTitle>
+              Grade de Conferência DMED (
+              {filter === 'todos'
+                ? `${rows.length} linha${rows.length === 1 ? '' : 's'}`
+                : `${visibleRows.length} de ${rows.length} linha${rows.length === 1 ? '' : 's'}`}
+              )
+            </CardTitle>
             {isDirty && <Badge variant="warning">Editado manualmente</Badge>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={onAddRow}>
+            <Button variant="outline" size="sm" onClick={handleAddRow}>
               <Plus className="h-4 w-4" />
               Adicionar linha
             </Button>
@@ -293,6 +318,24 @@ export function AuditGrid({
             </Alert>
           )}
 
+          <div role="group" aria-label="Filtrar linhas" className="flex flex-wrap gap-2">
+            {ROW_FILTERS.map(({ value, label }) => {
+              const active = filter === value;
+              return (
+                <Button
+                  key={value}
+                  type="button"
+                  size="sm"
+                  variant={active ? 'default' : 'outline'}
+                  aria-pressed={active}
+                  onClick={() => setFilter(value)}
+                >
+                  {label} ({filterCounts[value]})
+                </Button>
+              );
+            })}
+          </div>
+
           <div className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
@@ -317,8 +360,14 @@ export function AuditGrid({
                       Nenhuma linha na grade. Envie XMLs ou clique em &ldquo;Adicionar linha&rdquo;.
                     </td>
                   </tr>
+                ) : visibleRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="px-4 py-8 text-center text-sm text-slate-500">
+                      Nenhuma linha neste filtro.
+                    </td>
+                  </tr>
                 ) : (
-                  rows.map((row) => {
+                  visibleRows.map((row) => {
                     const hasFlags = row.flags.length > 0;
                     return (
                       <tr
