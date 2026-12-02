@@ -113,4 +113,23 @@ describe('expandUploadedFiles & processBatchFiles', () => {
     expect(result.stats.notasValidas).toBe(1);
     expect(result.stats.valorTotalCents).toBe(42000);
   });
+
+  it('applies parser settings: same-service dependents split the total, default keeps original', () => {
+    const xml = REVIEW_FLAG_XML.replace(
+      'CONSULTA; PACIENTE: LUCAS TESTE',
+      'VACINAS PARA OS MENORES; LUCAS TESTE DN 01/02/2020; PNEUMO 20V; LIA TESTE DN 03/04/2021; PNEUMO 20V',
+    ).replace('200.00', '200.01');
+    const inputs = [{ name: 'multi.xml', content: xml }];
+
+    const original = processBatchInputs(inputs);
+    expect(original.rows).toHaveLength(3);
+    expect(original.rows[0].valorTitularCents).toBe(20001);
+
+    const split = processBatchInputs(inputs, { dividirMultiplosDependentes: true });
+    expect(split.rows.map((r) => [r.nomeDependente, r.valorDependenteCents])).toEqual([
+      ['LUCAS TESTE', 10001],
+      ['LIA TESTE', 10000],
+    ]);
+    expect(split.stats.valorTotalCents).toBe(20001);
+  });
 });

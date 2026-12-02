@@ -3,7 +3,8 @@ import { allocateNfse } from './allocate';
 import { parseDiscriminacao } from './discriminacao';
 import { filterNfseDocs } from './filters';
 import { parseNfseXml } from './nfse';
-import type { BatchError, BatchResult, DmedRow, NfseDoc } from './types';
+import { DEFAULT_PARSER_SETTINGS } from './settings';
+import type { BatchError, BatchResult, DmedRow, NfseDoc, ParserSettings } from './types';
 
 export interface BatchFileInput {
   name: string;
@@ -53,7 +54,10 @@ export async function expandUploadedFiles(
 }
 
 /** Run the full parse -> filter -> discriminacao -> allocate pipeline on XML inputs. */
-export function processBatchInputs(inputs: BatchFileInput[]): BatchResult {
+export function processBatchInputs(
+  inputs: BatchFileInput[],
+  settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
+): BatchResult {
   const allDocs: NfseDoc[] = [];
   const cancelEventKeys = new Set<string>();
   const errors: BatchError[] = [];
@@ -75,7 +79,7 @@ export function processBatchInputs(inputs: BatchFileInput[]): BatchResult {
 
   for (const doc of valid) {
     const parsedDisc = parseDiscriminacao(doc.discriminacao, doc.tomador.nome);
-    rows.push(...allocateNfse(doc, parsedDisc));
+    rows.push(...allocateNfse(doc, parsedDisc, settings));
     valorTotalCents += doc.valorTotalCents;
   }
 
@@ -97,9 +101,12 @@ export function processBatchInputs(inputs: BatchFileInput[]): BatchResult {
 }
 
 /** Expand .xml/.zip File objects and process the resulting batch. */
-export async function processBatchFiles(files: File[]): Promise<BatchResult> {
+export async function processBatchFiles(
+  files: File[],
+  settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
+): Promise<BatchResult> {
   const { inputs, errors: expandErrors } = await expandUploadedFiles(files);
-  const result = processBatchInputs(inputs);
+  const result = processBatchInputs(inputs, settings);
   if (expandErrors.length === 0) {
     return result;
   }

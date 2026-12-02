@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { processBatchFiles } from '@/engine/batch';
+import { normalizeParserSettings } from '@/engine/settings';
 import type {
   BatchResult,
   BatchStats,
@@ -187,7 +188,10 @@ export function ProcessPage({
       setProcessError(null);
       setExportError(null);
       try {
-        const result = await processBatchFiles(files);
+        const result = await processBatchFiles(
+          files,
+          normalizeParserSettings(selectedCompany?.settings),
+        );
         setRetainedFiles(files);
         setBatchRevision((prev) => prev + 1);
         setBatchResult(result);
@@ -215,7 +219,7 @@ export function ProcessPage({
         setIsProcessing(false);
       }
     },
-    [onBatchProcessed, selectedCompanyId, activeTemplateId],
+    [onBatchProcessed, selectedCompanyId, selectedCompany, activeTemplateId],
   );
 
   const handleFilesSelected = async (files: File[]) => {

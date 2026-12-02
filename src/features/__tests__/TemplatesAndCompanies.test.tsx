@@ -58,6 +58,29 @@ describe('Task 8: AuthGate, CompanyForm e ColumnMapperForm', () => {
     );
   });
 
+  it('CompanyForm defaults parser rules off and submits enabled dependent split setting', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(
+      <CompanyForm
+        initial={{ id: 'c1', cnpj: '11222333000181', razaoSocial: 'Clínica', padraoXml: 'auto' }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const checkbox = screen.getByLabelText(/dividir o valor da nota/i);
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    await user.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'c1', settings: { dividirMultiplosDependentes: true } }),
+      );
+    });
+  });
+
   it('ColumnMapperForm pre-selects dual VALOR columns (D & H), allows remapping, and submits updated ColumnMapping[]', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

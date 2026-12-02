@@ -263,3 +263,68 @@ describe('allocateNfse', () => {
     expect(rows[0].invalidCpfs).toBeUndefined();
   });
 });
+
+describe('allocateNfse with parser settings', () => {
+  const sameService: DiscriminacaoResult = {
+    dependentes: [
+      { nome: 'DEP UM', cpf: '111.444.777-35', trecho: 'DEP UM DN 01/01/2020 PNEUMO 20V', flags: [] },
+      { nome: 'DEP DOIS', trecho: 'DEP DOIS DN 02/02/2021 PNEUMO 20V', flags: [] },
+      { nome: 'DEP TRES', trecho: 'DEP TRES DN 03/03/2022 PNEUMO 20V', flags: [] },
+    ],
+  };
+  const diffService: DiscriminacaoResult = {
+    dependentes: [
+      { nome: 'DEP UM', trecho: 'DEP UM DN 01/01/2020 HEXA', flags: [] },
+      { nome: 'DEP DOIS', trecho: 'DEP DOIS DN 02/02/2021 INFLUENZA', flags: [] },
+    ],
+  };
+
+  it('keeps the original behavior when settings are omitted or disabled', () => {
+    const doc = makeDoc({ valorTotalCents: 100000 });
+    const original = allocateNfse(doc, sameService);
+    expect(allocateNfse(doc, sameService, { dividirMultiplosDependentes: false })).toEqual(original);
+    expect(original[0].valorTitularCents).toBe(100000);
+    expect(original.every((r) => r.flags.includes('multiplos_sem_valor'))).toBe(true);
+  });
+
+  it('splits total equally among dependents with the same service, remainder cents to the first ones', () => {
+    const doc = makeDoc({ valorTotalCents: 100000 });
+    const rows = allocateNfse(doc, sameService, { dividirMultiplosDependentes: true });
+
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.valorDependenteCents)).toEqual([33334, 33333, 33333]);
+    expect(rows.map((r) => r.nomeDependente)).toEqual(['DEP UM', 'DEP DOIS', 'DEP TRES']);
+    expect(rows.every((r) => r.valorTitularCents === undefined)).toBe(true);
+    expect(rows.map((r) => r.id)).toEqual([
+      'nota.xml:202600000000008:0',
+      'nota.xml:202600000000008:1',
+      'nota.xml:202600000000008:2',
+    ]);
+    expect(rows[0].flags).toEqual(['rateio_igual']);
+    expect(rows[0].cpfDependente).toBe('111.444.777-35');
+  });
+
+  it('keeps titular total and blank dependents flagged consultar_emitente when services differ', () => {
+    const doc = makeDoc({ valorTotalCents: 100000 });
+    const rows = allocateNfse(doc, diffService, { dividirMultiplosDependentes: true });
+
+    expect(rows).toHaveLength(3);
+    expect(rows[0].valorTitularCents).toBe(100000);
+    expect(rows[1].valorDependenteCents).toBeUndefined();
+    expect(rows[2].valorDependenteCents).toBeUndefined();
+    expect(rows.every((r) => r.flags.join() === 'multiplos_sem_valor,consultar_emitente')).toBe(true);
+  });
+
+  it('does not change overflow handling when enabled', () => {
+    const doc = makeDoc({ valorTotalCents: 100000 });
+    const parsed: DiscriminacaoResult = {
+      dependentes: [
+        { nome: 'DEP A', valorCents: 60000, trecho: 'DEP A PNEUMO', flags: [] },
+        { nome: 'DEP B', valorCents: 60000, trecho: 'DEP B PNEUMO', flags: [] },
+      ],
+    };
+    expect(allocateNfse(doc, parsed, { dividirMultiplosDependentes: true })).toEqual(
+      allocateNfse(doc, parsed),
+    );
+  });
+});

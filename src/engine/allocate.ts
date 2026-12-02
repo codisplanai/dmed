@@ -1,5 +1,14 @@
 import { formatCpf } from './br';
-import type { DiscriminacaoResult, DmedRow, ExtractedDependent, Flag, NfseDoc } from './types';
+import { haveSameService } from './servico';
+import { DEFAULT_PARSER_SETTINGS } from './settings';
+import type {
+  DiscriminacaoResult,
+  DmedRow,
+  ExtractedDependent,
+  Flag,
+  NfseDoc,
+  ParserSettings,
+} from './types';
 
 function dedupeFlags(flags: Flag[]): Flag[] {
   return Array.from(new Set(flags));
@@ -50,8 +59,29 @@ function makeDependentRow(
   };
 }
 
-/** Allocate NFS-e total value across titular and extracted dependents into DMED rows. */
-export function allocateNfse(doc: NfseDoc, parsed: DiscriminacaoResult): DmedRow[] {
+/** Split the total equally among dependents; leftover cents go to the first ones. */
+function splitEqually(
+  doc: NfseDoc,
+  cpfTitular: string,
+  deps: ExtractedDependent[],
+  total: number,
+): DmedRow[] {
+  const base = Math.floor(total / deps.length);
+  const remainder = total - base * deps.length;
+  return deps.map((dep, i) =>
+    makeDependentRow(doc, cpfTitular, i, dep, base + (i < remainder ? 1 : 0), ['rateio_igual']),
+  );
+}
+
+/**
+ * Allocate NFS-e total value across titular and extracted dependents into DMED rows.
+ * Without settings (or with DEFAULT_PARSER_SETTINGS) the original behavior is kept.
+ */
+export function allocateNfse(
+  doc: NfseDoc,
+  parsed: DiscriminacaoResult,
+  settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
+): DmedRow[] {
   const cpfTitular = doc.tomador.doc ? formatCpf(doc.tomador.doc) : '';
   const total = doc.valorTotalCents;
   const deps = parsed.dependentes;
@@ -70,6 +100,18 @@ export function allocateNfse(doc: NfseDoc, parsed: DiscriminacaoResult): DmedRow
         ? ['valor_total_atribuido', 'soma_excede_total']
         : ['valor_total_atribuido'];
       return [makeDependentRow(doc, cpfTitular, 0, deps[0], total, flags)];
+    }
+
+    if (!overflow && settings.dividirMultiplosDependentes) {
+      if (haveSameService(deps)) {
+        return splitEqually(doc, cpfTitular, deps, total);
+      }
+      const flags: Flag[] = ['multiplos_sem_valor', 'consultar_emitente'];
+      const rows: DmedRow[] = [makeTitularRow(doc, cpfTitular, 0, total, flags)];
+      deps.forEach((dep, i) => {
+        rows.push(makeDependentRow(doc, cpfTitular, i + 1, dep, undefined, flags));
+      });
+      return rows;
     }
 
     const flags: Flag[] = overflow

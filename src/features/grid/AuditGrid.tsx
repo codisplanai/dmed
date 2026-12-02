@@ -78,6 +78,16 @@ const FLAG_DETAILS: Record<Flag, { label: string; description: string }> = {
     label: 'Soma excede total',
     description: 'A soma dos valores extraídos da discriminação superou o valor total da NFS-e.',
   },
+  rateio_igual: {
+    label: 'Rateio igual',
+    description:
+      'Dependentes com o mesmo serviço e sem valor individual: total da nota dividido igualmente.',
+  },
+  consultar_emitente: {
+    label: 'Consultar emitente',
+    description:
+      'Dependentes com serviços diferentes e sem valor individual: confirmar valores com o emitente da nota.',
+  },
 };
 
 function formatMoneyDraft(cents: number | undefined): string {
