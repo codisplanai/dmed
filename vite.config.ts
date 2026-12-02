@@ -17,8 +17,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       },
       manifest: {
-        name: 'Dmed NFS-e — Extrator Fiscal',
-        short_name: 'Dmed NFS-e',
+        name: 'DmedCheck — Conferência de NFS-e para DMED',
+        short_name: 'DmedCheck',
         lang: 'pt-BR',
         start_url: '/',
         display: 'standalone',

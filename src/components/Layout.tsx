@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { FileSpreadsheet, LogOut, ShieldCheck } from 'lucide-react';
+import { LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { Logo, APP_NAME } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
+import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
@@ -17,17 +19,38 @@ export type LayoutProps = {
   hideNav?: boolean;
 };
 
+const THEME_OPTIONS: Record<ThemePreference, { label: string; Icon: typeof Sun }> = {
+  system: { label: 'Sistema', Icon: Monitor },
+  light: { label: 'Claro', Icon: Sun },
+  dark: { label: 'Escuro', Icon: Moon },
+};
+
+function ThemeToggle() {
+  const { preference, cycleTheme } = useTheme();
+  const { label, Icon } = THEME_OPTIONS[preference];
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={cycleTheme}
+      aria-label={`Tema: ${label}. Clique para alternar`}
+      title={`Tema: ${label}`}
+      className="text-slate-500 hover:text-slate-900"
+    >
+      <Icon className="h-4 w-4" strokeWidth={1.5} />
+      <span className="hidden sm:inline">{label}</span>
+    </Button>
+  );
+}
+
 export function Layout({ children, userEmail, onSignOut, hideNav = false }: LayoutProps) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-14 max-w-[1600px] flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
-            <NavLink to="/" className="flex items-center gap-2.5 font-semibold text-slate-900">
-              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-white">
-                <FileSpreadsheet className="h-4 w-4" />
-              </span>
-              <span className="text-base">Dmed NFS-e</span>
+            <NavLink to="/" aria-label={`${APP_NAME} — início`} className="rounded-md">
+              <Logo />
             </NavLink>
 
             {!hideNav && (
@@ -41,7 +64,7 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
                       cn(
                         'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
                         isActive
-                          ? 'bg-slate-900 text-white'
+                          ? 'bg-slate-100 text-slate-900'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                       )
                     }
@@ -54,6 +77,7 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <ThemeToggle />
             <div
               className="flex items-center gap-1.5 text-xs text-slate-500"
               title="Nenhum XML ou dado de paciente sai do navegador"

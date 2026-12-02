@@ -211,7 +211,7 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
           />
           <span>
             Dividir o valor da nota entre múltiplos dependentes
-            <span className="block text-xs text-muted-foreground">
+            <span className="block text-xs text-slate-500">
               Mesmo serviço (ex.: vacina pneumo): divide o total igualmente. Serviços diferentes:
               não preenche valores e marca &quot;Consultar emitente&quot;. Desligado: comportamento
               original.

@@ -6,10 +6,23 @@
     <meta name="theme-color" content="#0f172a" />
     <meta
       name="description"
-      content="Extrator client-side de XML de NFS-e para planilhas DMED"
+      content="DmedCheck converte XMLs de NFS-e em planilha DMED, com conferência linha a linha, direto no navegador"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Dmed NFS-e — Extrator Fiscal</title>
+    <title>DmedCheck — Conferência de NFS-e para DMED</title>
+    <script>
+      // Apply the saved theme before first paint (key matches src/lib/theme.ts)
+      (function () {
+        try {
+          var pref = localStorage.getItem('dmedcheck-theme');
+          var dark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.classList.add('dark');
+            document.querySelector('meta[name="theme-color"]').setAttribute('content', '#141415');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
