@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { FileSpreadsheet, LogOut, ShieldCheck } from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { Logo, APP_NAME } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -23,11 +24,8 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-14 max-w-[1600px] flex-wrap items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-6">
-            <NavLink to="/" className="flex items-center gap-2.5 font-semibold text-slate-900">
-              <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 text-white">
-                <FileSpreadsheet className="h-4 w-4" />
-              </span>
-              <span className="text-base">Dmed NFS-e</span>
+            <NavLink to="/" aria-label={`${APP_NAME} — início`} className="rounded-md">
+              <Logo />
             </NavLink>
 
             {!hideNav && (
@@ -41,7 +39,7 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
                       cn(
                         'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
                         isActive
-                          ? 'bg-slate-900 text-white'
+                          ? 'bg-slate-100 text-slate-900'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                       )
                     }

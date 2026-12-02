@@ -125,7 +125,7 @@ export function App() {
               path="*"
               element={
                 <AuthGate
-                  title="Entrar no Dmed NFS-e"
+                  title="Entrar no DmedCheck"
                   description="Acesse sua conta para processar XMLs e gerenciar empresas e modelos salvos."
                   showSessionBar={false}
                   externalAuth={{ user, loading: authLoading }}
