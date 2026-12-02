@@ -141,6 +141,15 @@ describe('parseNfseXml', () => {
     expect(res2.cancelEventKeys).toEqual(['2928703221122233300018100000000000004226011234567890']);
   });
 
+  it('shortens 13-digit 20xx-prefixed InfNfse Numero while preserving numeroCompleto', () => {
+    const xml13 = ABRASF_202_BOM_XML.replace('202600000000008', '2026000001313');
+    const res = parseNfseXml(xml13, '1313.xml');
+    expect(res.error).toBeUndefined();
+    expect(res.docs).toHaveLength(1);
+    expect(res.docs[0].numeroCompleto).toBe('2026000001313');
+    expect(res.docs[0].numero).toBe('1313');
+  });
+
   it('returns "Arquivo X: XML inválido" for malformed or non-NFSe XML', () => {
     const malformed = parseNfseXml(MALFORMED_XML, 'quebrado.xml');
     expect(malformed.docs).toEqual([]);

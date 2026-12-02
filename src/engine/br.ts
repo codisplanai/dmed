@@ -129,13 +129,13 @@ export function formatCsvMoney(cents: number): string {
   return (cents / 100).toFixed(2).replace('.', ',');
 }
 
-/** Shorten an NFS-e number: strip 20xx prefix on 15-digit numbers and leading zeros. */
+/** Shorten an NFS-e number: strip 20xx year prefix (13/15-digit or zero-padded) and leading zeros. */
 export function formatShortNfseNumber(full: string): string {
   const trimmed = full.trim();
   if (!trimmed) {
     return '';
   }
-  const body = /^20\d{13}$/.test(trimmed) ? trimmed.slice(4) : trimmed;
+  const body = /^20\d{2}(?:0+\d{5,}|\d{9}|\d{11})$/.test(trimmed) ? trimmed.slice(4) : trimmed;
   return body.replace(/^0+/, '') || '0';
 }
 
