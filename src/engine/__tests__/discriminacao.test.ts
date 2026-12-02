@@ -311,6 +311,63 @@ describe('parseDiscriminacao', () => {
     });
   });
 
+  it('detects line-start dependent with D.N. / D.N.: and preserves patient before DR CRM', () => {
+    const raw = [
+      'PARA A MENOR SOFIA SOUZA DN 30/03/2016 R$ 500,00',
+      'LARA SOUZA D.N.: 07/11/2024 R$ 160,00',
+      'MARINA SOUZA D.N. 12/08/2022 DR CARLOS CRM 12345 R$ 220,00',
+    ].join('\n');
+    const result = parseDiscriminacao(raw, 'BRUNO SOUZA');
+
+    expect(result.dependentes).toHaveLength(3);
+    expect(result.dependentes[1]).toMatchObject({
+      nome: 'LARA SOUZA',
+      nascimento: '07/11/2024',
+      valorCents: 16000,
+      flags: [],
+    });
+    expect(result.dependentes[2]).toMatchObject({
+      nome: 'MARINA SOUZA',
+      nascimento: '12/08/2022',
+      valorCents: 22000,
+      flags: [],
+    });
+  });
+
+  it('closes prior dependent block on ATENDIMENTO PARA O TOMADOR, CONSULTA - TOMADOR, and PARA O TITULAR', () => {
+    const raw = [
+      'PARA A MENOR ANA LIMA DN 05/05/2025 R$ 500,00',
+      'ATENDIMENTO PARA O TOMADOR JOAO SILVA R$ 140,00',
+      'CONSULTA - TOMADOR R$ 200,00',
+      'PARA O TITULAR JOAO SILVA R$ 100,00',
+    ].join('\n');
+    const result = parseDiscriminacao(raw, 'JOÃO SILVA');
+
+    expect(result.dependentes).toHaveLength(1);
+    expect(result.dependentes[0]).toMatchObject({
+      nome: 'ANA LIMA',
+      nascimento: '05/05/2025',
+      valorCents: 50000,
+    });
+    expect(result.titularValorCents).toBe(44000);
+  });
+
+  it('extracts name when PARA or ATENDIMENTO PARA is followed by :, -, or , without role noun', () => {
+    const cases: Array<{ raw: string; expectedName: string }> = [
+      { raw: 'PARA: LUANA MELO DN 28/03/1993', expectedName: 'LUANA MELO' },
+      { raw: 'PARA - LUANA MELO DN 28/03/1993', expectedName: 'LUANA MELO' },
+      { raw: 'PARA, LUANA MELO DN 28/03/1993', expectedName: 'LUANA MELO' },
+      { raw: 'ATENDIMENTO PARA: JOAO PEDRO', expectedName: 'JOAO PEDRO' },
+      { raw: 'ATENDIMENTO PARA - JOAO PEDRO', expectedName: 'JOAO PEDRO' },
+    ];
+
+    for (const { raw, expectedName } of cases) {
+      const result = parseDiscriminacao(raw, 'TITULAR TESTE');
+      expect(result.dependentes).toHaveLength(1);
+      expect(result.dependentes[0].nome).toBe(expectedName);
+    }
+  });
+
   it('returns empty result on blank input', () => {
     expect(parseDiscriminacao('', 'JOAO')).toEqual({
       titularValorCents: undefined,

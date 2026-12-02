@@ -31,25 +31,28 @@ interface BlockFields {
 const PERSON_NOUNS =
   'MENOR|MENORES|MENO|MENINO|MENINA|JOVEM|SENHORA|SENHOR|SRA|SR|PACIENTE|DEPENDENTE|FILHO|FILHA|BEBE|CRIANCA';
 
+const ROLE_OR_SEP_TAIL = `(?:[.,:\\s-]+(?:(?:O|A|OS|AS)\\b[.,:\\s-]+)?(?:${PERSON_NOUNS})\\b[.,:\\s-]*|(?:[.,:\\s-]+(?:O|A|OS|AS)\\b)?[.,:\\s-]+)`;
+
 const EXPLICIT_MARKER_RE = new RegExp(
   [
-    `(?<titular>\\b(?:PARA\\s+(?:(?:O|A)\\s+)?TOMADOR(?:A)?|TOMADOR(?:A)?\\s*[:\\-]|TITULAR\\s*[:\\-])[.,:\\s-]*)`,
-    `(?<atendimento>\\bATENDIMENTO\\s+(?:PARA|DE|A)\\s+(?:(?:O|A|OS|AS)\\s+)?(?:(?:${PERSON_NOUNS})\\b[.,:\\s-]*)?)`,
-    `(?<consulta>\\bCONSULTA\\s*-\\s*(?:(?:O|A|OS|AS)\\s+)?(?:(?:${PERSON_NOUNS})\\b[.,:\\s-]*)?)`,
+    `(?<titular>\\b(?:(?:ATENDIMENTO\\s+(?:PARA|DE|A)[.,:\\s-]+|CONSULTA\\s*-[.,:\\s-]*|PARA[.,:\\s-]+)(?:(?:O|A)\\b[.,:\\s-]+)?(?:TOMADOR(?:A)?|TITULAR)\\b|(?:TOMADOR(?:A)?|TITULAR)\\s*[:\\-]|(?<!\\bD[AO]\\s)(?:(?:O|A)[.,:\\s-]+)?TOMADOR(?:A)?\\b)[.,:\\s-]*)`,
+    `(?<atendimento>\\bATENDIMENTO\\s+(?:PARA|DE|A)${ROLE_OR_SEP_TAIL})`,
+    `(?<consulta>\\bCONSULTA\\s*-[.,:\\s-]*(?:(?:O|A|OS|AS)\\b[.,:\\s-]+)?(?:(?:${PERSON_NOUNS})\\b[.,:\\s-]*)?)`,
     `(?<label>\\b(?:PACIENTE|DEPENDENTE|BENEFICIARI[OA])\\s*[:\\-][.,:\\s-]*)`,
-    `(?<para>\\bPARA\\s+(?:(?:O|A|OS|AS)\\s+)?(?:(?:${PERSON_NOUNS})\\b[.,:\\s-]*)?)`,
+    `(?<para>\\bPARA${ROLE_OR_SEP_TAIL})`,
   ].join('|'),
   'g',
 );
 
 const LINE_START_TRIGGER_RE =
-  /^[ ,:(-]*(?:D\/?N|D\.N\.|NASC(?:ID[OA](?:\([OA]\))?|\w*)|CPF)\b/;
+  /^[ ,:(-]*(?:(?:D\/?N|NASC(?:ID[OA](?:\([OA]\))?|\w*)|CPF)\b|D\.N\.?(?![A-Z]))/;
 
 const PROF_PREFIX_RE =
   /(?:\*?\b(?:DR|DRA|COM|MEDICO|MEDICA|PEDIATRA|GASTROPEDIATRA|DOUTOR|DOUTORA|CRO|CRP)\b|\bMEDICO\(A\))/;
 
 const COUNCIL_TERM_RE = /\b(?:CRM|RQE|RQN|CRO|CRP)\b/;
-const COUNCIL_SAFE_BREAK_RE = /\b(?:DN|D\/N|D\.N\.|NASC\w*|CPF|CONSULTA|COM)\b|R\s?\$/;
+const COUNCIL_SAFE_BREAK_RE =
+  /(?:\b(?:DN|D\/N|NASC\w*|CPF|CONSULTA|COM)\b|\bD\.N\.?(?![A-Z])|R\s?\$)/;
 
 const CPF_RE =
   /\bCPF\b[.: \t-]*(\d(?:[ \t.-]?\d){10})(?!\d)|(?<!\d)(\d{3}\.\d{3}\.\d{3}-\d{2})(?!\d)/gi;
@@ -183,6 +186,18 @@ const NON_NAME_TERMS = new Set([
   'IDOSOS',
   'CRIANCAS',
   'BEBES',
+  'BEBE',
+  'CRIANCA',
+  'MENOR',
+  'MENORES',
+  'MENO',
+  'MENINO',
+  'MENINA',
+  'JOVEM',
+  'SENHORA',
+  'SENHOR',
+  'SR',
+  'SRA',
   'FILHOS',
   'FILHAS',
   'TODOS',
