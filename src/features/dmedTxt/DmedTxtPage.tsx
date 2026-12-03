@@ -1,0 +1,448 @@
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, XCircle } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { formatBrl, formatCnpj, formatCpf } from '@/engine/br';
+import type { CompanyOption, TemplateConfig, TemplateOption } from '@/engine/types';
+import { DEFAULT_TEMPLATE_CONFIG } from '@/export/defaultTemplate';
+import { triggerBrowserDownload } from '@/export/download';
+import { readCorrectedSheet } from '@/dmed/sheetReader';
+import { anoCalendarioSugerido, dmedTxtFilename, encodeDmedTxt, gerarDmedTxt } from '@/dmed/txt';
+import type { DeclaracaoInfo, DmedIssue, DmedTxtResult, SheetReadResult } from '@/dmed/types';
+import { assertSpreadsheetUpload } from '@/lib/fileGuards';
+import { loadDeclaracao, saveDeclaracao } from './declaracaoStorage';
+
+export type DmedTxtPageProps = {
+  companies?: CompanyOption[];
+  templates?: TemplateOption[];
+};
+
+const SELECT_CLASS =
+  'flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-not-allowed disabled:opacity-50';
+
+type FormState = {
+  anoCalendario: string;
+  retificadora: boolean;
+  numeroRecibo: string;
+  situacaoEspecial: boolean;
+  dataEvento: string;
+  cnpj: string;
+  nomeEmpresarial: string;
+  cnes: string;
+  cpfResponsavelCnpj: string;
+  respoCpf: string;
+  respoNome: string;
+  respoDdd: string;
+  respoTelefone: string;
+  respoRamal: string;
+  respoFax: string;
+  respoEmail: string;
+};
+
+function emptyForm(): FormState {
+  return {
+    anoCalendario: String(anoCalendarioSugerido()),
+    retificadora: false,
+    numeroRecibo: '',
+    situacaoEspecial: false,
+    dataEvento: '',
+    cnpj: '',
+    nomeEmpresarial: '',
+    cnes: '',
+    cpfResponsavelCnpj: '',
+    respoCpf: '',
+    respoNome: '',
+    respoDdd: '',
+    respoTelefone: '',
+    respoRamal: '',
+    respoFax: '',
+    respoEmail: '',
+  };
+}
+
+function toInfo(f: FormState): DeclaracaoInfo {
+  return {
+    anoCalendario: Number(f.anoCalendario),
+    retificadora: f.retificadora,
+    numeroRecibo: f.numeroRecibo || undefined,
+    situacaoEspecial: f.situacaoEspecial,
+    dataEvento: f.dataEvento || undefined,
+    cnpj: f.cnpj,
+    nomeEmpresarial: f.nomeEmpresarial,
+    cnes: f.cnes || undefined,
+    cpfResponsavelCnpj: f.cpfResponsavelCnpj,
+    respoCpf: f.respoCpf,
+    respoNome: f.respoNome,
+    respoDdd: f.respoDdd,
+    respoTelefone: f.respoTelefone,
+    respoRamal: f.respoRamal || undefined,
+    respoFax: f.respoFax || undefined,
+    respoEmail: f.respoEmail || undefined,
+  };
+}
+
+const FIELD_LABELS: Partial<Record<keyof DeclaracaoInfo, string>> = {
+  anoCalendario: 'Ano-calendário',
+  numeroRecibo: 'Número do recibo',
+  dataEvento: 'Data do evento',
+  cnpj: 'CNPJ',
+  nomeEmpresarial: 'Nome empresarial',
+  cnes: 'CNES',
+  cpfResponsavelCnpj: 'CPF do responsável perante o CNPJ',
+  respoCpf: 'CPF do responsável pelo preenchimento',
+  respoNome: 'Nome do responsável pelo preenchimento',
+  respoDdd: 'DDD',
+  respoTelefone: 'Telefone',
+  respoRamal: 'Ramal',
+  respoFax: 'Fax',
+  respoEmail: 'E-mail',
+};
+
+function issueLabel(issue: DmedIssue): string {
+  if (issue.linha) return `Linha ${issue.linha}: ${issue.mensagem}`;
+  return issue.mensagem;
+}
+
+export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps) {
+  const [companyId, setCompanyId] = useState('');
+  const [templateValue, setTemplateValue] = useState('__default__');
+  const [file, setFile] = useState<{ name: string; buffer: ArrayBuffer } | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const [sheet, setSheet] = useState<SheetReadResult | null>(null);
+  const [result, setResult] = useState<DmedTxtResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const company = useMemo(() => companies.find((c) => c.id === companyId), [companies, companyId]);
+
+  const templateOptions = useMemo(
+    () => templates.filter((t) => !companyId || !t.companyId || t.companyId === companyId),
+    [templates, companyId],
+  );
+
+  const templateConfig: TemplateConfig = useMemo(
+    () => templates.find((t) => t.id === templateValue) ?? DEFAULT_TEMPLATE_CONFIG,
+    [templates, templateValue],
+  );
+
+  // Ao escolher a empresa: puxa CNPJ e razão social do cadastro, o modelo dela, e o que foi salvo neste navegador.
+  useEffect(() => {
+    if (!company) return;
+    const saved = loadDeclaracao(company.cnpj);
+    setForm((prev) => ({
+      ...prev,
+      cnes: '',
+      cpfResponsavelCnpj: '',
+      respoCpf: '',
+      respoNome: '',
+      respoDdd: '',
+      respoTelefone: '',
+      respoRamal: '',
+      respoFax: '',
+      respoEmail: '',
+      ...Object.fromEntries(Object.entries(saved ?? {}).filter(([, v]) => v !== undefined)),
+      cnpj: formatCnpj(company.cnpj),
+      nomeEmpresarial: company.razaoSocial,
+    }));
+    const companyTemplate = templates.find((t) => t.companyId === company.id);
+    if (companyTemplate) setTemplateValue(companyTemplate.id);
+  }, [company, templates]);
+
+  // Mudou a planilha ou o modelo: a leitura anterior não vale mais.
+  useEffect(() => {
+    setSheet(null);
+    setResult(null);
+  }, [file, templateConfig]);
+
+  const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setResult(null);
+  };
+
+  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const picked = event.target.files?.[0];
+    event.currentTarget.value = '';
+    if (!picked) return;
+    setFileError(null);
+    try {
+      if (!/\.xlsx$/i.test(picked.name)) {
+        throw new Error('Envie a planilha em .xlsx (a mesma que o DmedCheck exportou, já corrigida).');
+      }
+      const buffer = await picked.arrayBuffer();
+      assertSpreadsheetUpload(picked.name, buffer, 'xlsx');
+      setFile({ name: picked.name, buffer });
+    } catch (err) {
+      setFile(null);
+      setFileError(err instanceof Error ? err.message : 'Não foi possível abrir o arquivo.');
+    }
+  };
+
+  const handleValidate = async () => {
+    if (!file) return;
+    setBusy(true);
+    setFileError(null);
+    try {
+      const info = toInfo(form);
+      const read = sheet ?? (await readCorrectedSheet(file.buffer, templateConfig, info.anoCalendario));
+      setSheet(read);
+      const generated = gerarDmedTxt(read.entries, info, { totalPlanilhaCents: read.totalPlanilhaCents });
+      setResult({ ...generated, issues: [...read.issues, ...generated.issues], txt: read.issues.some((i) => i.nivel === 'erro') ? undefined : generated.txt });
+      if (generated.txt) saveDeclaracao(info);
+    } catch (err) {
+      setResult(null);
+      setFileError(err instanceof Error ? err.message : 'Falha ao ler a planilha.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownload = () => {
+    if (!result?.txt) return;
+    triggerBrowserDownload(encodeDmedTxt(result.txt), dmedTxtFilename(toInfo(form)), 'text/plain;charset=iso-8859-1');
+  };
+
+  const erros = result?.issues.filter((i) => i.nivel === 'erro') ?? [];
+  const avisos = result?.issues.filter((i) => i.nivel === 'aviso') ?? [];
+
+  const field = (key: keyof FormState & keyof DeclaracaoInfo, props: { placeholder?: string; inputMode?: 'numeric' | 'email' | 'text'; maxLength?: number; optional?: boolean } = {}) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`dmed-${key}`}>
+        {FIELD_LABELS[key]}
+        {props.optional && <span className="ml-1 font-normal text-slate-400">(opcional)</span>}
+      </Label>
+      <Input
+        id={`dmed-${key}`}
+        value={form[key] as string}
+        placeholder={props.placeholder}
+        inputMode={props.inputMode}
+        maxLength={props.maxLength}
+        onChange={(e) => update(key, e.target.value as never)}
+        aria-invalid={erros.some((i) => i.campo === key) || undefined}
+      />
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle>Gerar arquivo da Dmed (.txt)</CardTitle>
+          <CardDescription>
+            Envie a planilha já corrigida. O DmedCheck confere CPFs, valores e totais e gera o arquivo para importar no
+            programa da Dmed da Receita (PGD Dmed). A planilha não sai do navegador.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="dmed-company">Empresa</Label>
+              <select id="dmed-company" className={SELECT_CLASS} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+                <option value="">Sem empresa selecionada</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nomeFantasia || c.razaoSocial} — {formatCnpj(c.cnpj)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dmed-template">Modelo da planilha</Label>
+              <select id="dmed-template" className={SELECT_CLASS} value={templateValue} onChange={(e) => setTemplateValue(e.target.value)}>
+                <option value="__default__">{DEFAULT_TEMPLATE_CONFIG.name} (embutido)</option>
+                {templateOptions.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dmed-file">Planilha corrigida (.xlsx)</Label>
+              <label
+                htmlFor="dmed-file"
+                className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-slate-300 bg-white px-3 text-sm text-slate-600 hover:border-slate-400"
+              >
+                <FileSpreadsheet className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span className="truncate">{file ? file.name : 'Escolher arquivo'}</span>
+              </label>
+              <input id="dmed-file" type="file" accept=".xlsx" className="sr-only" onChange={(e) => void handleFile(e)} />
+            </div>
+          </div>
+          {fileError && (
+            <Alert variant="destructive">
+              <AlertDescription>{fileError}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base">Declaração</CardTitle>
+          <CardDescription>
+            Dados que não estão na planilha. CNPJ e nome vêm do cadastro da empresa; o resto fica salvo neste navegador
+            para a próxima vez.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid gap-4 md:grid-cols-4">
+            {field('anoCalendario', { inputMode: 'numeric', maxLength: 4 })}
+            <div className="flex items-end gap-2 pb-2">
+              <input
+                id="dmed-retificadora"
+                type="checkbox"
+                checked={form.retificadora}
+                onChange={(e) => update('retificadora', e.target.checked)}
+              />
+              <Label htmlFor="dmed-retificadora">Retificadora</Label>
+            </div>
+            {form.retificadora && field('numeroRecibo', { inputMode: 'numeric', maxLength: 20 })}
+            <div className="flex items-end gap-2 pb-2">
+              <input
+                id="dmed-situacao"
+                type="checkbox"
+                checked={form.situacaoEspecial}
+                onChange={(e) => update('situacaoEspecial', e.target.checked)}
+              />
+              <Label htmlFor="dmed-situacao">Situação especial</Label>
+            </div>
+            {form.situacaoEspecial && field('dataEvento', { placeholder: 'DD/MM/AAAA', maxLength: 10 })}
+          </div>
+
+          <div>
+            <h3 className="mb-3 text-sm font-semibold text-slate-700">Declarante (prestador de serviço de saúde)</h3>
+            <div className="grid gap-4 md:grid-cols-4">
+              {field('cnpj', { inputMode: 'numeric', maxLength: 18 })}
+              <div className="md:col-span-2">{field('nomeEmpresarial', { maxLength: 150 })}</div>
+              {field('cnes', { inputMode: 'numeric', maxLength: 7, optional: true })}
+              {field('cpfResponsavelCnpj', { inputMode: 'numeric', maxLength: 14 })}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="mb-3 text-sm font-semibold text-slate-700">Responsável pelo preenchimento</h3>
+            <div className="grid gap-4 md:grid-cols-4">
+              {field('respoCpf', { inputMode: 'numeric', maxLength: 14 })}
+              <div className="md:col-span-3">{field('respoNome', { maxLength: 60 })}</div>
+              {field('respoDdd', { inputMode: 'numeric', maxLength: 2 })}
+              {field('respoTelefone', { inputMode: 'numeric', maxLength: 10 })}
+              {field('respoRamal', { inputMode: 'numeric', maxLength: 6, optional: true })}
+              {field('respoFax', { inputMode: 'numeric', maxLength: 10, optional: true })}
+              <div className="md:col-span-2">{field('respoEmail', { inputMode: 'email', maxLength: 50, optional: true })}</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => void handleValidate()} disabled={!file || busy}>
+              {busy ? 'Conferindo...' : 'Conferir e gerar'}
+            </Button>
+            {result?.txt && (
+              <Button variant="outline" onClick={handleDownload}>
+                <Download className="h-4 w-4" strokeWidth={1.5} />
+                Baixar {dmedTxtFilename(toInfo(form))}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {result && (
+        <Card>
+          <CardHeader className="pb-4">
+            <CardTitle className="flex items-center gap-2 text-base">
+              {result.txt ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" strokeWidth={1.5} />
+              ) : (
+                <XCircle className="h-5 w-5 text-red-600" strokeWidth={1.5} />
+              )}
+              {result.txt ? 'Arquivo pronto para importar no PGD Dmed' : `Corrija ${erros.length} ${erros.length === 1 ? 'problema' : 'problemas'} antes de gerar`}
+            </CardTitle>
+            <CardDescription>
+              {result.resumo.responsaveis} responsáveis pelo pagamento · {result.resumo.beneficiarios} dependentes ·
+              total do arquivo {formatBrl(result.resumo.totalArquivoCents)} · total da planilha{' '}
+              {formatBrl(result.resumo.totalPlanilhaCents)}
+              {sheet && sheet.linhasVazias > 0 ? ` · ${sheet.linhasVazias} linhas vazias ignoradas` : ''}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {erros.length > 0 && (
+              <Alert variant="destructive">
+                <AlertTitle>Erros</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc space-y-0.5 pl-5">
+                    {erros.slice(0, 200).map((i, idx) => (
+                      <li key={idx}>
+                        {i.campo ? `${FIELD_LABELS[i.campo] ?? i.campo}: ` : ''}
+                        {issueLabel(i)}
+                      </li>
+                    ))}
+                  </ul>
+                  {erros.length > 200 && <p className="mt-1">… e mais {erros.length - 200}.</p>}
+                </AlertDescription>
+              </Alert>
+            )}
+            {avisos.length > 0 && (
+              <Alert variant="warning">
+                <AlertTitle className="flex items-center gap-1.5">
+                  <AlertTriangle className="h-4 w-4" strokeWidth={1.5} /> Avisos
+                </AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc space-y-0.5 pl-5">
+                    {avisos.map((i, idx) => (
+                      <li key={idx}>{issueLabel(i)}</li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
+            {result.txt && (
+              <div className="overflow-x-auto rounded-md border border-slate-200">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 text-left text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">CPF</th>
+                      <th className="px-3 py-2 font-medium">Nome</th>
+                      <th className="px-3 py-2 text-right font-medium">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.responsaveis.slice(0, 300).map((r) => (
+                      <ResponsavelRows key={r.cpf} r={r} />
+                    ))}
+                  </tbody>
+                </table>
+                {result.responsaveis.length > 300 && (
+                  <p className="px-3 py-2 text-xs text-slate-500">Mostrando 300 de {result.responsaveis.length} responsáveis.</p>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ResponsavelRows({ r }: { r: DmedTxtResult['responsaveis'][number] }) {
+  return (
+    <>
+      <tr className="border-t border-slate-100">
+        <td className="px-3 py-1.5 font-mono text-xs">{formatCpf(r.cpf)}</td>
+        <td className="px-3 py-1.5 font-medium">{r.nome}</td>
+        <td className="px-3 py-1.5 text-right tabular-nums">{r.valorProprioCents ? formatBrl(r.valorProprioCents) : '—'}</td>
+      </tr>
+      {r.beneficiarios.map((b, idx) => (
+        <tr key={idx} className="text-slate-600">
+          <td className="px-3 py-1 pl-8 font-mono text-xs">
+            {b.cpf ? formatCpf(b.cpf) : b.nascimento ? `nasc. ${b.nascimento.slice(6)}/${b.nascimento.slice(4, 6)}/${b.nascimento.slice(0, 4)}` : ''}
+          </td>
+          <td className="px-3 py-1 pl-8">↳ {b.nome}</td>
+          <td className="px-3 py-1 text-right tabular-nums">{formatBrl(b.valorCents)}</td>
+        </tr>
+      ))}
+    </>
+  );
+}
