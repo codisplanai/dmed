@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { selectClass } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCnpj } from '@/engine/br';
 import type { CompanyOption, TemplateConfig, TemplateOption } from '@/engine/types';
@@ -27,8 +28,7 @@ export interface UploadPanelProps {
   onFilesSelected: (files: File[]) => void | Promise<void>;
 }
 
-const SELECT_CLASS =
-  'flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-not-allowed disabled:opacity-50';
+const SELECT_CLASS = selectClass;
 
 export function UploadPanel({
   companies,

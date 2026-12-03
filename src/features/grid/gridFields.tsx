@@ -66,7 +66,7 @@ export function formatMoneyDisplay(cents: number | undefined): string {
 
 /** Grid cells read as table text until hovered or focused. */
 export const CELL_INPUT_CLASS =
-  'h-8 border-transparent bg-transparent px-2 hover:border-slate-200 focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-slate-900/10 focus-visible:ring-offset-0';
+  'h-8 border-transparent bg-transparent px-2 shadow-none hover:border-slate-200 focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-slate-900/10 focus-visible:ring-offset-0';
 export const MONO_CELL_CLASS = 'font-mono text-[13px] tabular-nums';
 
 export function MoneyCellInput({

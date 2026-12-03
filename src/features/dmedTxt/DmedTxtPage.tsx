@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, XCircle } from 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Input, selectClass } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatBrl, formatCnpj, formatCpf } from '@/engine/br';
 import type { CompanyOption, TemplateConfig, TemplateOption } from '@/engine/types';
@@ -29,8 +29,7 @@ export type DmedTxtPageProps = {
   onSaveDeclarante?: (companyId: string, declarante: DmedDeclarante) => Promise<void>;
 };
 
-const SELECT_CLASS =
-  'flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-not-allowed disabled:opacity-50';
+const SELECT_CLASS = selectClass;
 
 type FormState = {
   anoReferencia: string;
