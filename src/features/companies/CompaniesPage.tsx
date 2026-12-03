@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Building2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
+import { PageHeader } from '@/components/PageHeader';
+import { EmptyState, ListSkeleton } from '@/components/StateViews';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -317,6 +320,7 @@ export function CompaniesPage({ initialCompanies, onCompaniesChanged }: Companie
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CompanyRecord | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const loadList = useCallback(async (options?: { silent?: boolean }) => {
     if (!options?.silent) setLoading(true);
@@ -347,13 +351,13 @@ export function CompaniesPage({ initialCompanies, onCompaniesChanged }: Companie
   };
 
   const handleDelete = async (company: CompanyRecord) => {
-    if (
-      !window.confirm(
-        `Excluir a empresa "${company.nomeFantasia || company.razaoSocial}" (${formatCnpj(company.cnpj)})?`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Excluir empresa?',
+      description: `"${company.nomeFantasia || company.razaoSocial}" (${formatCnpj(company.cnpj)}) sai do cadastro. Não dá para desfazer.`,
+      confirmLabel: 'Excluir empresa',
+      destructive: true,
+    });
+    if (!ok) return;
     setError(null);
     try {
       await deleteCompany(company.id);
@@ -364,129 +368,156 @@ export function CompaniesPage({ initialCompanies, onCompaniesChanged }: Companie
     }
   };
 
-  return (
-    <Card>
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
-        <div>
-          <CardTitle>Empresas</CardTitle>
-          <CardDescription>
-            Cadastro opcional de empresas prestadoras para seleção rápida nos lotes DMED.
-          </CardDescription>
-        </div>
+  const openNew = () => {
+    setEditing(null);
+    setDialogOpen(true);
+  };
 
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setDialogOpen(true);
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        eyebrow="Cadastros"
+        title="Empresas"
+        description="Cadastro opcional das prestadoras de serviço de saúde, para escolher rápido nos lotes e preencher a Dmed."
+        aside={
+          <Button onClick={openNew}>
+            <Plus className="h-4 w-4" />
+            Nova empresa
+          </Button>
+        }
+      />
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle>Empresas cadastradas</CardTitle>
+          {!loading && companies.length > 0 && (
+            <CardDescription>
+              {companies.length} empresa{companies.length === 1 ? '' : 's'}
+            </CardDescription>
+          )}
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          {loading ? (
+            <ListSkeleton label="Carregando empresas..." />
+          ) : companies.length === 0 ? (
+            <EmptyState
+              icon={Building2}
+              title="Nenhuma empresa cadastrada ainda"
+              description="Cadastre a clínica para escolhê-la nos lotes e já preencher os dados do declarante da Dmed."
+              action={
+                <Button variant="outline" size="sm" onClick={openNew}>
+                  <Plus className="h-4 w-4" />
+                  Cadastrar a primeira empresa
+                </Button>
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="hidden px-4 py-2.5 font-medium sm:table-cell">CNPJ</th>
+                    <th className="px-4 py-2.5 font-medium">Razão Social / Fantasia</th>
+                    <th className="hidden px-4 py-2.5 font-medium md:table-cell">Município / UF</th>
+                    <th className="hidden px-4 py-2.5 font-medium md:table-cell">Padrão XML</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {companies.map((company) => (
+                    <tr key={company.id} className="transition-colors hover:bg-slate-50/70">
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 font-mono text-xs text-slate-700 sm:table-cell">
+                        {formatCnpj(company.cnpj)}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium text-slate-900">{company.razaoSocial}</div>
+                        {company.nomeFantasia && (
+                          <div className="text-xs text-slate-500">{company.nomeFantasia}</div>
+                        )}
+                        {/* Narrow screens: the hidden columns, condensed under the name */}
+                        <div className="mt-1 space-y-0.5 text-xs text-slate-500 md:hidden" aria-hidden="true">
+                          <div className="font-mono sm:hidden">{formatCnpj(company.cnpj)}</div>
+                          <div>
+                            {[company.municipio, company.uf].filter(Boolean).join(' / ') || 'Sem município'}
+                            {' · '}
+                            {PADRAO_LABELS[company.padraoXml]}
+                            {company.settings?.dividirMultiplosDependentes ? ' · Rateio de dependentes' : ''}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hidden px-4 py-2.5 text-slate-600 md:table-cell">
+                        {[company.municipio, company.uf].filter(Boolean).join(' / ') || '—'}
+                      </td>
+                      <td className="hidden px-4 py-2.5 md:table-cell">
+                        <Badge variant="secondary">{PADRAO_LABELS[company.padraoXml]}</Badge>
+                        {company.settings?.dividirMultiplosDependentes && (
+                          <Badge variant="outline" className="ml-1">Rateio de dependentes</Badge>
+                        )}
+                      </td>
+                      <td className="px-2 py-2.5 text-right sm:px-4">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Editar ${company.razaoSocial}`}
+                            onClick={() => {
+                              setEditing(company);
+                              setDialogOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Excluir ${company.razaoSocial}`}
+                            onClick={() => handleDelete(company)}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-600" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+
+        <Dialog
+          open={dialogOpen}
+          onOpenChange={(open) => {
+            setDialogOpen(open);
+            if (!open) setEditing(null);
           }}
         >
-          <Plus className="h-4 w-4" />
-          Nova empresa
-        </Button>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {loading ? (
-          <p className="py-6 text-center text-sm text-slate-500">Carregando empresas...</p>
-        ) : companies.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
-            Nenhuma empresa cadastrada ainda. Clique em &ldquo;Nova empresa&rdquo; para adicionar.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">CNPJ</th>
-                  <th className="px-4 py-2.5 font-medium">Razão Social / Fantasia</th>
-                  <th className="px-4 py-2.5 font-medium">Município / UF</th>
-                  <th className="px-4 py-2.5 font-medium">Padrão XML</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {companies.map((company) => (
-                  <tr key={company.id} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-slate-700">
-                      {formatCnpj(company.cnpj)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium text-slate-900">{company.razaoSocial}</div>
-                      {company.nomeFantasia && (
-                        <div className="text-xs text-slate-500">{company.nomeFantasia}</div>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">
-                      {[company.municipio, company.uf].filter(Boolean).join(' / ') || '—'}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Badge variant="secondary">{PADRAO_LABELS[company.padraoXml]}</Badge>
-                      {company.settings?.dividirMultiplosDependentes && (
-                        <Badge variant="outline" className="ml-1">Rateio de dependentes</Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Editar ${company.razaoSocial}`}
-                          onClick={() => {
-                            setEditing(company);
-                            setDialogOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Excluir ${company.razaoSocial}`}
-                          onClick={() => handleDelete(company)}
-                        >
-                          <Trash2 className="h-4 w-4 text-red-600" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardContent>
-
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) setEditing(null);
-        }}
-      >
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{editing ? 'Editar empresa' : 'Nova empresa'}</DialogTitle>
-            <DialogDescription>
-              Informe os dados da clínica ou prestadora de serviços médicos.
-            </DialogDescription>
-          </DialogHeader>
-          <CompanyForm
-            key={editing?.id ?? 'new'}
-            initial={editing ?? undefined}
-            onSubmit={handleSave}
-            onCancel={() => {
-              setDialogOpen(false);
-              setEditing(null);
-            }}
-          />
-        </DialogContent>
-      </Dialog>
-    </Card>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{editing ? 'Editar empresa' : 'Nova empresa'}</DialogTitle>
+              <DialogDescription>
+                Informe os dados da clínica ou prestadora de serviços médicos.
+              </DialogDescription>
+            </DialogHeader>
+            <CompanyForm
+              key={editing?.id ?? 'new'}
+              initial={editing ?? undefined}
+              onSubmit={handleSave}
+              onCancel={() => {
+                setDialogOpen(false);
+                setEditing(null);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      </Card>
+      {confirmDialog}
+    </div>
   );
 }
