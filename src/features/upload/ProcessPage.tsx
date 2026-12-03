@@ -251,6 +251,11 @@ export function ProcessPage({
     setIsDirty(true);
   };
 
+  const handleMutateRows = (updater: (prev: DmedRow[]) => DmedRow[]) => {
+    setRows(updater);
+    setIsDirty(true);
+  };
+
   const handleAddRow = () => {
     setRows((prev) => [...prev, createBlankRow()]);
     setIsDirty(true);
@@ -360,6 +365,7 @@ export function ProcessPage({
             isExportingXlsx={isExportingXlsx}
             exportError={exportError}
             onUpdateRow={handleUpdateRow}
+            onMutateRows={handleMutateRows}
             onAddRow={handleAddRow}
             onDeleteRow={handleDeleteRow}
             onReprocess={handleReprocess}

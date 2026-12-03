@@ -139,7 +139,7 @@ describe('AuditGrid filters', () => {
     expect(within(bodyRow).getByText('OK')).toBeInTheDocument();
   });
 
-  it('opens the audit popover with original discrimination when clicking OK on a clean row', async () => {
+  it('opens the audit popover with original discrimination when hovering OK on a clean row', async () => {
     const user = userEvent.setup();
     const okRow = row({
       id: 'clean',
@@ -175,7 +175,7 @@ describe('AuditGrid filters', () => {
     const bodyRow = screen.getAllByRole('row')[1];
     expect(bodyRow).toHaveAttribute('data-flagged', 'false');
 
-    await user.click(within(bodyRow).getByRole('button', { name: /auditoria da nota 1328/i }));
+    await user.hover(within(bodyRow).getByRole('button', { name: /auditoria da nota 1328/i }));
 
     expect(await screen.findByText('Nota 1328 (2026000001328)')).toBeInTheDocument();
     expect(screen.getByText('Arquivo: nota-1328.xml')).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -12,13 +12,29 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { parseBrMoneyCents } from '@/engine/br';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { rowNeedsReview } from '@/engine/flags';
-import type { BatchError, DmedRow, Flag, SkipEntry } from '@/engine/types';
+import type { BatchError, DmedRow, SkipEntry } from '@/engine/types';
 import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
 import { cn } from '@/lib/utils';
+import {
+  FLAG_DETAILS,
+  MONO_CELL_CLASS,
+  MoneyCellInput,
+  OptionalTextCellInput,
+  RequiredTextCellInput,
+} from './gridFields';
+import { NoteEditDialog, type RowOnlyField, type SharedNoteField } from './NoteEditDialog';
+import {
+  addDependentRowToNote,
+  addTitularRowToNote,
+  allocateRemainderToTitular,
+  getNoteKey,
+  getRowsForNote,
+  getUniqueNoteKeys,
+  splitNoteAmongAll,
+  splitNoteAmongDependents,
+} from './noteGroups';
 import { countByFilter, matchesRowFilter, ROW_FILTERS, type RowFilter } from './rowFilters';
 
 export type EditableDmedField =
@@ -42,6 +58,7 @@ export interface AuditGridProps {
   isExportingXlsx: boolean;
   exportError: string | null;
   onUpdateRow: <K extends EditableDmedField>(id: string, field: K, value: DmedRow[K]) => void;
+  onMutateRows?: (updater: (prev: DmedRow[]) => DmedRow[]) => void;
   onAddRow: () => void;
   onDeleteRow: (id: string) => void;
   onReprocess: () => void;
@@ -50,201 +67,125 @@ export interface AuditGridProps {
   onExportAudit: () => void;
 }
 
-const FLAG_DETAILS: Record<Flag, { label: string; description: string }> = {
-  so_nome: {
-    label: 'Só nome',
-    description: 'Dependente identificado apenas pelo nome, sem CPF nem data de nascimento.',
-  },
-  cpf_invalido: {
-    label: 'CPF inválido',
-    description: 'CPF encontrado na discriminação falhou na validação de dígitos verificadores.',
-  },
-  rateio_diferenca: {
-    label: 'Diferença para titular',
-    description: 'Diferença entre o total da nota e a soma dos dependentes alocada ao titular.',
-  },
-  valor_total_atribuido: {
-    label: 'Valor total atribuído',
-    description: 'Valor total da nota atribuído ao único dependente sem valor explícito.',
-  },
-  multiplos_sem_valor: {
-    label: 'Múltiplos sem valor',
-    description: 'Vários dependentes sem valor individual; valor total mantido no titular para revisão.',
-  },
-  valores_parciais: {
-    label: 'Valores parciais',
-    description: 'Apenas parte dos dependentes possuía valor informado na discriminação.',
-  },
-  soma_excede_total: {
-    label: 'Soma excede total',
-    description: 'A soma dos valores extraídos da discriminação superou o valor total da NFS-e.',
-  },
-  rateio_igual: {
-    label: 'Rateio igual',
-    description:
-      'Dependentes com o mesmo serviço e sem valor individual: total da nota dividido igualmente.',
-  },
-  consultar_emitente: {
-    label: 'Consultar emitente',
-    description:
-      'Dependentes com serviços diferentes e sem valor individual: confirmar valores com o emitente da nota.',
-  },
-  evidencia_nao_vinculada: {
-    label: 'Possível dependente',
-    description:
-      'CPF ou data de nascimento encontrado na discriminação sem dependente vinculado; conferir texto original.',
-  },
-};
-
-function formatMoneyDraft(cents: number | undefined): string {
-  if (cents === undefined) return '';
-  return (cents / 100).toFixed(2).replace('.', ',');
-}
-
-/** Display format with thousand separators, e.g. 1.270,00 */
-function formatMoneyDisplay(cents: number | undefined): string {
-  if (cents === undefined) return '';
-  return (cents / 100).toLocaleString('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-}
-
-/** Grid cells read as table text until hovered or focused. */
-const CELL_INPUT_CLASS =
-  'h-8 border-transparent bg-transparent px-2 hover:border-slate-200 focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-slate-900/10 focus-visible:ring-offset-0';
-const MONO_CELL_CLASS = 'font-mono text-[13px] tabular-nums';
-
-function MoneyCellInput({
-  valueCents,
-  ariaLabel,
-  onCommit,
+function AuditStatusCell({
+  row,
+  needsReview,
+  onOpenModal,
 }: {
-  valueCents: number | undefined;
-  ariaLabel: string;
-  onCommit: (cents: number | undefined) => void;
+  row: DmedRow;
+  needsReview: boolean;
+  onOpenModal: () => void;
 }) {
-  const [isFocused, setIsFocused] = useState(false);
-  const [draft, setDraft] = useState(() => formatMoneyDisplay(valueCents));
+  const [open, setOpen] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (!isFocused) {
-      setDraft(formatMoneyDisplay(valueCents));
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
     }
-  }, [valueCents, isFocused]);
+  }, []);
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.value;
-    setDraft(next);
-    if (next.trim() === '') {
-      if (valueCents !== undefined) {
-        onCommit(undefined);
-      }
-      return;
-    }
-    const parsed = parseBrMoneyCents(next);
-    if (parsed !== undefined && parsed !== valueCents) {
-      onCommit(parsed);
-    }
+  const handleEnter = () => {
+    cancelClose();
+    setOpen(true);
   };
 
-  const handleBlur = () => {
-    setIsFocused(false);
-    const trimmed = draft.trim();
-    if (trimmed === '') {
-      if (valueCents !== undefined) {
-        onCommit(undefined);
-      }
-      setDraft('');
-      return;
-    }
-    const parsed = parseBrMoneyCents(trimmed);
-    if (parsed !== undefined) {
-      if (parsed !== valueCents) {
-        onCommit(parsed);
-      }
-      setDraft(formatMoneyDisplay(parsed));
-    } else {
-      setDraft(formatMoneyDisplay(valueCents));
-    }
+  const handleLeave = () => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => setOpen(false), 120);
   };
 
-  return (
-    <Input
-      type="text"
-      inputMode="decimal"
-      aria-label={ariaLabel}
-      value={draft}
-      onFocus={() => {
-        setIsFocused(true);
-        setDraft(formatMoneyDraft(valueCents));
-      }}
-      onChange={handleChange}
-      onBlur={handleBlur}
-      className={cn(CELL_INPUT_CLASS, MONO_CELL_CLASS, 'text-right')}
-    />
-  );
-}
+  useEffect(() => cancelClose, [cancelClose]);
 
-function RequiredTextCellInput({
-  value,
-  ariaLabel,
-  className,
-  onCommit,
-}: {
-  value: string;
-  ariaLabel: string;
-  className?: string;
-  onCommit: (next: string) => void;
-}) {
   return (
-    <Input
-      type="text"
-      aria-label={ariaLabel}
-      value={value}
-      title={value || undefined}
-      onChange={(e) => onCommit(e.target.value)}
-      onBlur={(e) => {
-        const trimmed = e.target.value.trim();
-        if (trimmed !== value) {
-          onCommit(trimmed);
-        }
-      }}
-      className={cn(CELL_INPUT_CLASS, className)}
-    />
-  );
-}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <button
+          type="button"
+          aria-label={
+            needsReview
+              ? `Revisar auditoria da nota ${row.nota || row.id}`
+              : `Conferir auditoria da nota ${row.nota || row.id}`
+          }
+          title="Passe o mouse para ver auditoria · Clique para editar nota"
+          onMouseEnter={handleEnter}
+          onMouseLeave={handleLeave}
+          onClick={() => {
+            cancelClose();
+            setOpen(false);
+            onOpenModal();
+          }}
+          className={cn(
+            'inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20',
+            needsReview ? 'font-medium text-slate-800' : 'text-slate-500',
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'h-2 w-2 shrink-0 rounded-full',
+              needsReview ? 'bg-amber-500' : 'bg-emerald-500',
+            )}
+          />
+          {needsReview ? (
+            <>
+              <span>Revisar</span>
+              <span className="font-mono text-slate-500">{row.flags.length}</span>
+            </>
+          ) : (
+            <span>OK</span>
+          )}
+        </button>
+      </PopoverAnchor>
+      <PopoverContent
+        onMouseEnter={handleEnter}
+        onMouseLeave={handleLeave}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="space-y-3 text-xs"
+      >
+        <div className="space-y-0.5 border-b border-slate-200 pb-2">
+          <p className="font-medium text-slate-900">
+            Nota {row.nota || '—'}
+            {row.numeroCompleto && row.numeroCompleto !== row.nota
+              ? ` (${row.numeroCompleto})`
+              : ''}
+          </p>
+          <p className="truncate text-slate-500">Arquivo: {row.arquivo || 'Linha manual'}</p>
+        </div>
 
-function OptionalTextCellInput({
-  value,
-  ariaLabel,
-  className,
-  onCommit,
-}: {
-  value: string | undefined;
-  ariaLabel: string;
-  className?: string;
-  onCommit: (next: string | undefined) => void;
-}) {
-  return (
-    <Input
-      type="text"
-      aria-label={ariaLabel}
-      value={value ?? ''}
-      title={value || undefined}
-      onChange={(e) => {
-        const raw = e.target.value;
-        onCommit(raw === '' ? undefined : raw);
-      }}
-      onBlur={(e) => {
-        const trimmed = e.target.value.trim();
-        const normalized = trimmed === '' ? undefined : trimmed;
-        if (normalized !== value) {
-          onCommit(normalized);
-        }
-      }}
-      className={cn(CELL_INPUT_CLASS, className)}
-    />
+        {row.flags.length > 0 && (
+          <ul className="space-y-1.5">
+            {row.flags.map((flag) => {
+              const info = FLAG_DETAILS[flag];
+              return (
+                <li
+                  key={flag}
+                  className="rounded-md border border-slate-200 px-2.5 py-1.5 text-slate-700"
+                >
+                  <span className="font-medium text-slate-900">{info.label}: </span>
+                  <span>{info.description}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {row.invalidCpfs && row.invalidCpfs.length > 0 && (
+          <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
+            <span className="font-medium">CPFs inválidos: </span>
+            <span>{row.invalidCpfs.join(', ')}</span>
+          </div>
+        )}
+
+        <div className="space-y-1">
+          <p className="font-medium text-slate-700">Discriminação original</p>
+          <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
+            {row.discriminacao || '(sem discriminação)'}
+          </pre>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -259,6 +200,7 @@ export function AuditGrid({
   isExportingXlsx,
   exportError,
   onUpdateRow,
+  onMutateRows,
   onAddRow,
   onDeleteRow,
   onReprocess,
@@ -269,10 +211,14 @@ export function AuditGrid({
   const issueCount = skipped.length + errors.length;
   const [issuesOpen, setIssuesOpen] = useState(true);
   const [filter, setFilter] = useState<RowFilter>('todos');
+  const [editingNoteKey, setEditingNoteKey] = useState<string | null>(null);
+  const [navNoteKeys, setNavNoteKeys] = useState<string[]>([]);
 
-  // A new batch always starts unfiltered
+  // A new batch always starts unfiltered and closes any open modal
   useEffect(() => {
     setFilter('todos');
+    setEditingNoteKey(null);
+    setNavNoteKeys([]);
   }, [batchRevision]);
 
   const filterCounts = useMemo(() => countByFilter(rows), [rows]);
@@ -280,6 +226,104 @@ export function AuditGrid({
     () => (filter === 'todos' ? rows : rows.filter((row) => matchesRowFilter(row, filter))),
     [rows, filter],
   );
+
+  // Keep only notes that still have rows in the grid
+  const existingNoteKeySet = useMemo(() => new Set(rows.map(getNoteKey)), [rows]);
+  const activeNavKeys = useMemo(
+    () => navNoteKeys.filter((k) => existingNoteKeySet.has(k)),
+    [navNoteKeys, existingNoteKeySet],
+  );
+
+  const editingNoteRows = useMemo(
+    () => (editingNoteKey ? getRowsForNote(rows, editingNoteKey) : []),
+    [rows, editingNoteKey],
+  );
+
+  const editingIndex = useMemo(
+    () => (editingNoteKey ? activeNavKeys.indexOf(editingNoteKey) : -1),
+    [activeNavKeys, editingNoteKey],
+  );
+
+  const activeFilterLabel = useMemo(() => {
+    if (filter === 'todos') return null;
+    return ROW_FILTERS.find((f) => f.value === filter)?.label ?? null;
+  }, [filter]);
+
+  const openNoteModal = useCallback(
+    (row: DmedRow) => {
+      const key = getNoteKey(row);
+      const snapshot = getUniqueNoteKeys(visibleRows);
+      setNavNoteKeys(snapshot.includes(key) ? snapshot : [key]);
+      setEditingNoteKey(key);
+    },
+    [visibleRows],
+  );
+
+  const closeNoteModal = useCallback(() => {
+    setEditingNoteKey(null);
+    setNavNoteKeys([]);
+  }, []);
+
+  const handleNavigateNote = useCallback(
+    (delta: -1 | 1) => {
+      if (!editingNoteKey) return;
+      const idx = activeNavKeys.indexOf(editingNoteKey);
+      if (idx < 0) return;
+      const nextIdx = idx + delta;
+      if (nextIdx >= 0 && nextIdx < activeNavKeys.length) {
+        setEditingNoteKey(activeNavKeys[nextIdx]);
+      }
+    },
+    [editingNoteKey, activeNavKeys],
+  );
+
+  const handleUpdateSharedField = useCallback(
+    <K extends SharedNoteField>(field: K, value: DmedRow[K]) => {
+      if (!editingNoteKey) return;
+      if (onMutateRows) {
+        onMutateRows((prev) =>
+          prev.map((row) => (getNoteKey(row) === editingNoteKey ? { ...row, [field]: value } : row)),
+        );
+      } else {
+        for (const row of editingNoteRows) {
+          onUpdateRow(row.id, field, value);
+        }
+      }
+    },
+    [editingNoteKey, editingNoteRows, onMutateRows, onUpdateRow],
+  );
+
+  const handleUpdateRowField = useCallback(
+    <K extends RowOnlyField>(rowId: string, field: K, value: DmedRow[K]) => {
+      onUpdateRow(rowId, field, value);
+    },
+    [onUpdateRow],
+  );
+
+  const handleAddDependent = useCallback(() => {
+    if (!editingNoteKey || !onMutateRows) return;
+    onMutateRows((prev) => addDependentRowToNote(prev, editingNoteKey));
+  }, [editingNoteKey, onMutateRows]);
+
+  const handleAddTitularRow = useCallback(() => {
+    if (!editingNoteKey || !onMutateRows) return;
+    onMutateRows((prev) => addTitularRowToNote(prev, editingNoteKey));
+  }, [editingNoteKey, onMutateRows]);
+
+  const handleSplitAmongDependents = useCallback(() => {
+    if (!editingNoteKey || !onMutateRows) return;
+    onMutateRows((prev) => splitNoteAmongDependents(prev, editingNoteKey));
+  }, [editingNoteKey, onMutateRows]);
+
+  const handleSplitAmongAll = useCallback(() => {
+    if (!editingNoteKey || !onMutateRows) return;
+    onMutateRows((prev) => splitNoteAmongAll(prev, editingNoteKey));
+  }, [editingNoteKey, onMutateRows]);
+
+  const handleAllocateRemainderToTitular = useCallback(() => {
+    if (!editingNoteKey || !onMutateRows) return;
+    onMutateRows((prev) => allocateRemainderToTitular(prev, editingNoteKey));
+  }, [editingNoteKey, onMutateRows]);
 
   const handleAddRow = () => {
     // Keep the new blank row visible
@@ -364,7 +408,7 @@ export function AuditGrid({
             <table className="w-full min-w-[1180px] table-fixed border-collapse text-left text-xs">
               {/* Fixed widths for figures; names share the remaining space */}
               <colgroup>
-                <col className="w-[72px]" />
+                <col className="w-[76px]" />
                 <col className="w-[136px]" />
                 <col />
                 <col className="w-[112px]" />
@@ -416,12 +460,19 @@ export function AuditGrid({
                         )}
                       >
                         <td className="px-1 py-1">
-                          <RequiredTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.nota}
-                            value={row.nota}
-                            onCommit={(val) => onUpdateRow(row.id, 'nota', val)}
-                            className={MONO_CELL_CLASS}
-                          />
+                          <button
+                            type="button"
+                            aria-label={`Editar nota ${row.nota || row.id}`}
+                            title="Clique para abrir edição da nota"
+                            onClick={() => openNoteModal(row)}
+                            className={cn(
+                              MONO_CELL_CLASS,
+                              'inline-flex h-8 w-full cursor-pointer items-center truncate rounded-md px-2 text-left text-slate-900 transition-colors hover:bg-slate-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20',
+                              !row.nota && 'text-slate-400',
+                            )}
+                          >
+                            {row.nota || '—'}
+                          </button>
                         </td>
 
                         <td className="px-1 py-1">
@@ -486,82 +537,11 @@ export function AuditGrid({
                         </td>
 
                         <td className="px-1 py-1">
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={
-                                  needsReview
-                                    ? `Revisar auditoria da nota ${row.nota || row.id}`
-                                    : `Conferir auditoria da nota ${row.nota || row.id}`
-                                }
-                                className={cn(
-                                  'inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20',
-                                  needsReview ? 'font-medium text-slate-800' : 'text-slate-500',
-                                )}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={cn(
-                                    'h-2 w-2 shrink-0 rounded-full',
-                                    needsReview ? 'bg-amber-500' : 'bg-emerald-500',
-                                  )}
-                                />
-                                {needsReview ? (
-                                  <>
-                                    <span>Revisar</span>
-                                    <span className="font-mono text-slate-500">{row.flags.length}</span>
-                                  </>
-                                ) : (
-                                  <span>OK</span>
-                                )}
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent className="space-y-3 text-xs">
-                              <div className="space-y-0.5 border-b border-slate-200 pb-2">
-                                <p className="font-medium text-slate-900">
-                                  Nota {row.nota || '—'}
-                                  {row.numeroCompleto && row.numeroCompleto !== row.nota
-                                    ? ` (${row.numeroCompleto})`
-                                    : ''}
-                                </p>
-                                <p className="truncate text-slate-500">
-                                  Arquivo: {row.arquivo || 'Linha manual'}
-                                </p>
-                              </div>
-
-                              {row.flags.length > 0 && (
-                                <ul className="space-y-1.5">
-                                  {row.flags.map((flag) => {
-                                    const info = FLAG_DETAILS[flag];
-                                    return (
-                                      <li
-                                        key={flag}
-                                        className="rounded-md border border-slate-200 px-2.5 py-1.5 text-slate-700"
-                                      >
-                                        <span className="font-medium text-slate-900">{info.label}: </span>
-                                        <span>{info.description}</span>
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
-                              )}
-
-                              {row.invalidCpfs && row.invalidCpfs.length > 0 && (
-                                <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
-                                  <span className="font-medium">CPFs inválidos: </span>
-                                  <span>{row.invalidCpfs.join(', ')}</span>
-                                </div>
-                              )}
-
-                              <div className="space-y-1">
-                                <p className="font-medium text-slate-700">Discriminação original</p>
-                                <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] text-slate-800">
-                                  {row.discriminacao || '(sem discriminação)'}
-                                </pre>
-                              </div>
-                            </PopoverContent>
-                          </Popover>
+                          <AuditStatusCell
+                            row={row}
+                            needsReview={needsReview}
+                            onOpenModal={() => openNoteModal(row)}
+                          />
                         </td>
 
                         <td className="px-1 py-1 text-center">
@@ -585,6 +565,25 @@ export function AuditGrid({
           </div>
         </CardContent>
       </Card>
+
+      <NoteEditDialog
+        open={Boolean(editingNoteKey && editingNoteRows.length > 0)}
+        noteKey={editingNoteKey}
+        noteRows={editingNoteRows}
+        currentIndex={editingIndex}
+        totalCount={activeNavKeys.length}
+        activeFilterLabel={activeFilterLabel}
+        onClose={closeNoteModal}
+        onNavigate={handleNavigateNote}
+        onUpdateSharedField={handleUpdateSharedField}
+        onUpdateRowField={handleUpdateRowField}
+        onAddDependent={handleAddDependent}
+        onAddTitularRow={handleAddTitularRow}
+        onDeleteRow={onDeleteRow}
+        onSplitAmongDependents={handleSplitAmongDependents}
+        onSplitAmongAll={handleSplitAmongAll}
+        onAllocateRemainderToTitular={handleAllocateRemainderToTitular}
+      />
 
       {issueCount > 0 && (
         <Card>

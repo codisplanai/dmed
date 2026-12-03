@@ -115,9 +115,9 @@ describe('ProcessPage', () => {
     expect(flaggedRow).toBeDefined();
     expect(cleanRow).toBeDefined();
 
-    // Clicking flag badge opens Radix Popover with original <Discriminacao> and human-readable reason
+    // Hovering flag badge opens Radix Popover with original <Discriminacao> and human-readable reason
     const flagButton = within(flaggedRow!).getByRole('button', { name: /auditoria|revisar/i });
-    await user.click(flagButton);
+    await user.hover(flagButton);
 
     const popoverContent = await screen.findByText(/CONSULTA; PACIENTE: LUCAS TESTE/);
     expect(popoverContent).toBeInTheDocument();
@@ -125,6 +125,7 @@ describe('ProcessPage', () => {
     expect(screen.getByText(/Valor total atribuído/i)).toBeInTheDocument();
 
     // Close popover before continuing
+    await user.unhover(flagButton);
     await user.keyboard('{Escape}');
 
     // Inline edit on Nome do Dependente, CPF do Dependente, and Valor do Serviço (Dependente)
@@ -155,7 +156,7 @@ describe('ProcessPage', () => {
     });
 
     const addedRow = within(table).getAllByRole('row').slice(1)[2];
-    expect(within(addedRow).getByLabelText('Número da Nota')).toHaveValue('');
+    expect(within(addedRow).getByRole('button', { name: /editar nota/i })).toHaveTextContent('—');
     const deleteButtons = within(addedRow).getByRole('button', { name: /excluir linha/i });
     await user.click(deleteButtons);
     await waitFor(() => {
@@ -300,10 +301,12 @@ describe('ProcessPage', () => {
     const flaggedRow = within(table).getAllByRole('row')[1];
     expect(flaggedRow).toHaveAttribute('data-flagged', 'true');
 
-    await user.click(within(flaggedRow).getByRole('button', { name: /revisar auditoria/i }));
+    const auditBtn = within(flaggedRow).getByRole('button', { name: /revisar auditoria/i });
+    await user.hover(auditBtn);
     expect(await screen.findByText('CPFs inválidos:')).toBeInTheDocument();
     expect(screen.getByText('123.456.789-00')).toBeInTheDocument();
     expect(screen.getByText(/CPF inválido/i)).toBeInTheDocument();
+    await user.unhover(auditBtn);
     await user.keyboard('{Escape}');
 
     // Clear optional dependent name -> CSV export keeps column empty
@@ -433,14 +436,18 @@ describe('ProcessPage', () => {
     const table = await screen.findByRole('table');
     const row = within(table).getAllByRole('row')[1];
 
-    const notaInput = within(row).getByLabelText('Número da Nota');
-    const cpfInput = within(row).getByLabelText('CPF do Titular');
-    const nomeInput = within(row).getByLabelText('Nome do Titular');
-
+    // Edit Nota inside modal and verify whitespace-only trims to blank
+    await user.click(within(row).getByRole('button', { name: /editar nota 1045/i }));
+    const dialog = await screen.findByRole('dialog');
+    const notaInput = within(dialog).getByLabelText('Número da Nota');
     await user.clear(notaInput);
     await user.type(notaInput, '   ');
     await user.tab();
     expect(notaInput).toHaveValue('');
+    await user.keyboard('{Escape}');
+
+    const cpfInput = within(row).getByLabelText('CPF do Titular');
+    const nomeInput = within(row).getByLabelText('Nome do Titular');
 
     await user.clear(cpfInput);
     await user.type(cpfInput, '   ');

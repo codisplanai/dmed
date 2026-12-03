@@ -67,6 +67,7 @@ export interface DmedRow {
   cpfDependente?: string;
   nomeDependente?: string;
   valorDependenteCents?: number;
+  valorNotaCents?: number;
   flags: Flag[];
   discriminacao: string;
   arquivo: string;
