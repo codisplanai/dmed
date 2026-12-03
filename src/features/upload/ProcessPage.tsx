@@ -257,29 +257,30 @@ export function ProcessPage({
     await runBatch(retainedFiles);
   };
 
-  const handleUpdateRow = <K extends EditableDmedField>(
-    id: string,
-    field: K,
-    value: DmedRow[K],
-  ) => {
-    setRows((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
-    setIsDirty(true);
-  };
+  // Funções estáveis (useCallback sem dependências): as linhas memoizadas da grade
+  // não são redesenhadas quando outra linha muda.
+  const handleUpdateRow = useCallback(
+    <K extends EditableDmedField>(id: string, field: K, value: DmedRow[K]) => {
+      setRows((prev) => prev.map((row) => (row.id === id ? { ...row, [field]: value } : row)));
+      setIsDirty(true);
+    },
+    [],
+  );
 
-  const handleMutateRows = (updater: (prev: DmedRow[]) => DmedRow[]) => {
+  const handleMutateRows = useCallback((updater: (prev: DmedRow[]) => DmedRow[]) => {
     setRows(updater);
     setIsDirty(true);
-  };
+  }, []);
 
-  const handleAddRow = () => {
+  const handleAddRow = useCallback(() => {
     setRows((prev) => [...prev, createBlankRow()]);
     setIsDirty(true);
-  };
+  }, []);
 
-  const handleDeleteRow = (id: string) => {
+  const handleDeleteRow = useCallback((id: string) => {
     setRows((prev) => prev.filter((row) => row.id !== id));
     setIsDirty(true);
-  };
+  }, []);
 
   const exportCompanyLabel = selectedCompany?.nomeFantasia || selectedCompany?.razaoSocial;
 
