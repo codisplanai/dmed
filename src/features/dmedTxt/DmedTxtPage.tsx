@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Loader2, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
+import { toast } from '@/lib/toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -288,7 +289,9 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
 
   const handleDownload = () => {
     if (!result?.txt) return;
-    triggerBrowserDownload(encodeDmedTxt(result.txt), dmedTxtFilename(toInfo(form)), 'text/plain;charset=iso-8859-1');
+    const filename = dmedTxtFilename(toInfo(form));
+    triggerBrowserDownload(encodeDmedTxt(result.txt), filename, 'text/plain;charset=iso-8859-1');
+    toast('Arquivo da Dmed baixado', { description: `${filename} · importe no PGD Dmed` });
   };
 
   const erros = result?.issues.filter((i) => i.nivel === 'erro') ?? [];

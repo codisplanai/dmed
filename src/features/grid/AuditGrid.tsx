@@ -1,7 +1,6 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
-  ChevronUp,
   Download,
   FileSpreadsheet,
   Loader2,
@@ -673,16 +672,17 @@ export function AuditGrid({
               type="button"
               aria-expanded={issuesOpen}
               onClick={() => setIssuesOpen((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between text-left"
+              className="-m-2 flex w-[calc(100%+1rem)] cursor-pointer items-center justify-between rounded-md p-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/30"
             >
               <span className="text-sm font-medium text-slate-900">
                 Notas ignoradas e erros ({issueCount})
               </span>
-              {issuesOpen ? (
-                <ChevronUp className="h-4 w-4 text-slate-500" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-500" />
-              )}
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 text-slate-500 transition-transform duration-200',
+                  issuesOpen && 'rotate-180',
+                )}
+              />
             </button>
           </CardHeader>
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Logo, APP_NAME } from '@/components/Logo';
+import { Toaster } from '@/components/Toaster';
 import { Button } from '@/components/ui/button';
 import { prefetchRoute } from '@/lib/lazyModules';
 import { useTheme, type ThemePreference } from '@/lib/theme';
@@ -140,6 +141,7 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
       </header>
 
       <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 sm:py-8 lg:px-8">{children}</main>
+      <Toaster />
     </div>
   );
 }
