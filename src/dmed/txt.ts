@@ -18,8 +18,21 @@ import type {
 /** Maior valor monetário aceito: 9 posições (7 inteiras + 2 decimais). */
 export const MAX_VALOR_CENTS = 999_999_999;
 export const LINE_BREAK = '\r\n';
-/** Primeiro ano-calendário aceito pelo leiaute vigente. */
-export const ANO_CALENDARIO_MIN = 2020;
+/**
+ * Último PGD Dmed publicado pela Receita cujo leiaute este gerador segue
+ * (ADE Cofis nº 27/2025, PGD Dmed 2026). Atualizar quando sair o PGD Dmed 2027.
+ */
+export const PGD_DMED_PUBLICADO = 2026;
+/** Cada PGD aceita os 6 anos-calendário anteriores ao ano-referência (Dmed 2026: 2020 a 2025). */
+export const ANOS_CALENDARIO_ACEITOS = 6;
+
+/** Anos-calendário que o PGD Dmed do ano-referência aceita (situação especial inclui o próprio ano). */
+export function anosCalendarioAceitos(anoReferencia: number, situacaoEspecial: boolean): { min: number; max: number } {
+  return {
+    min: anoReferencia - ANOS_CALENDARIO_ACEITOS,
+    max: situacaoEspecial ? anoReferencia : anoReferencia - 1,
+  };
+}
 
 /** Texto alfanumérico: sem acentos, maiúsculo, sem pipe, espaços simples, cortado no tamanho do campo. */
 export function textoCampo(value: string | undefined, max: number): string {
@@ -66,9 +79,29 @@ export function validarDeclaracao(info: DeclaracaoInfo, today: Date = new Date()
   const err = (campo: keyof DeclaracaoInfo, mensagem: string) => issues.push({ nivel: 'erro', campo, mensagem });
   const warn = (campo: keyof DeclaracaoInfo, mensagem: string) => issues.push({ nivel: 'aviso', campo, mensagem });
 
-  const anoMax = today.getFullYear();
-  if (!Number.isInteger(info.anoCalendario) || info.anoCalendario < ANO_CALENDARIO_MIN || info.anoCalendario > anoMax) {
-    err('anoCalendario', `Ano-calendário deve estar entre ${ANO_CALENDARIO_MIN} e ${anoMax}.`);
+  const ref = info.anoReferencia;
+  const refMax = today.getFullYear() + 1;
+  if (!Number.isInteger(ref) || ref < PGD_DMED_PUBLICADO || ref > refMax) {
+    err('anoReferencia', `Escolha o programa PGD Dmed entre ${PGD_DMED_PUBLICADO} e ${refMax}.`);
+  } else {
+    const { min, max } = anosCalendarioAceitos(ref, info.situacaoEspecial);
+    if (!Number.isInteger(info.anoCalendario) || info.anoCalendario < min || info.anoCalendario > max) {
+      err(
+        'anoCalendario',
+        `O PGD Dmed ${ref} aceita ano-calendário de ${min} a ${max}` +
+          (info.situacaoEspecial ? '' : ` (${ref} só em situação especial)`) +
+          `. Para ano-calendário ${info.anoCalendario}, use o PGD Dmed ${info.anoCalendario + 1}.`,
+      );
+    } else if (info.anoCalendario > today.getFullYear()) {
+      err('anoCalendario', `Ano-calendário ${info.anoCalendario} ainda não começou.`);
+    }
+    if (ref > PGD_DMED_PUBLICADO) {
+      warn(
+        'anoReferencia',
+        `O PGD Dmed ${ref} ainda não foi publicado pela Receita; o PGD Dmed ${PGD_DMED_PUBLICADO} recusa este arquivo ("Ano referência não permitido"). ` +
+          `O arquivo segue o leiaute do Dmed ${PGD_DMED_PUBLICADO}: importe-o no PGD Dmed ${ref} quando sair e, se o leiaute mudar, gere de novo.`,
+      );
+    }
   }
 
   if (!isValidCnpj(info.cnpj)) err('cnpj', 'CNPJ do declarante inválido.');
@@ -307,7 +340,7 @@ export function gerarDmedTxt(
   lines.push(
     registro([
       'Dmed',
-      String(info.anoCalendario + 1),
+      String(info.anoReferencia),
       String(info.anoCalendario),
       info.retificadora ? 'S' : 'N',
       info.retificadora ? digitsOnly(info.numeroRecibo ?? '') : '',

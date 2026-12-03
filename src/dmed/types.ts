@@ -40,8 +40,13 @@ export interface SheetReadResult {
 
 /** Dados da declaração que não vêm da planilha (cadastro da empresa + formulário). */
 export interface DeclaracaoInfo {
-  /** Ano-calendário dos serviços (ex.: 2026). O ano-referência é ano-calendário + 1. */
+  /** Ano-calendário dos serviços (ex.: 2025). */
   anoCalendario: number;
+  /**
+   * Ano-referência = versão do programa da Receita que vai importar o arquivo
+   * (PGD Dmed 2026 só aceita ano-referência 2026). Normalmente ano-calendário + 1.
+   */
+  anoReferencia: number;
   retificadora: boolean;
   /** Recibo da última declaração entregue (12 dígitos), só para retificadora. */
   numeroRecibo?: string;

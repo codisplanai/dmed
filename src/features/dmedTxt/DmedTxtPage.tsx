@@ -10,7 +10,14 @@ import type { CompanyOption, TemplateConfig, TemplateOption } from '@/engine/typ
 import { DEFAULT_TEMPLATE_CONFIG } from '@/export/defaultTemplate';
 import { triggerBrowserDownload } from '@/export/download';
 import { readCorrectedSheet } from '@/dmed/sheetReader';
-import { anoCalendarioSugerido, dmedTxtFilename, encodeDmedTxt, gerarDmedTxt } from '@/dmed/txt';
+import {
+  anoCalendarioSugerido,
+  anosCalendarioAceitos,
+  dmedTxtFilename,
+  encodeDmedTxt,
+  gerarDmedTxt,
+  PGD_DMED_PUBLICADO,
+} from '@/dmed/txt';
 import type { DeclaracaoInfo, DmedIssue, DmedTxtResult, SheetReadResult } from '@/dmed/types';
 import { assertSpreadsheetUpload } from '@/lib/fileGuards';
 import { normalizeDmedDeclarante, sameDmedDeclarante, type DmedDeclarante } from '@/dmed/declarante';
@@ -26,6 +33,7 @@ const SELECT_CLASS =
   'flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:cursor-not-allowed disabled:opacity-50';
 
 type FormState = {
+  anoReferencia: string;
   anoCalendario: string;
   retificadora: boolean;
   numeroRecibo: string;
@@ -44,9 +52,26 @@ type FormState = {
   respoEmail: string;
 };
 
+/** Programas PGD Dmed que dá para escolher: o último publicado até o do ano que vem. */
+function anosReferenciaDisponiveis(today: Date = new Date()): number[] {
+  const out: number[] = [];
+  for (let y = PGD_DMED_PUBLICADO; y <= Math.max(PGD_DMED_PUBLICADO, today.getFullYear() + 1); y++) out.push(y);
+  return out;
+}
+
+function range(min: number, max: number): number[] {
+  const out: number[] = [];
+  for (let y = max; y >= min; y--) out.push(y);
+  return out;
+}
+
 function emptyForm(): FormState {
+  const ac = anoCalendarioSugerido();
+  const refs = anosReferenciaDisponiveis();
+  const ref = Math.min(Math.max(ac + 1, refs[0]), refs[refs.length - 1]);
   return {
-    anoCalendario: String(anoCalendarioSugerido()),
+    anoReferencia: String(ref),
+    anoCalendario: String(Math.min(ac, anosCalendarioAceitos(ref, false).max)),
     retificadora: false,
     numeroRecibo: '',
     situacaoEspecial: false,
@@ -68,6 +93,7 @@ function emptyForm(): FormState {
 function toInfo(f: FormState): DeclaracaoInfo {
   return {
     anoCalendario: Number(f.anoCalendario),
+    anoReferencia: Number(f.anoReferencia),
     retificadora: f.retificadora,
     numeroRecibo: f.numeroRecibo || undefined,
     situacaoEspecial: f.situacaoEspecial,
@@ -88,6 +114,7 @@ function toInfo(f: FormState): DeclaracaoInfo {
 
 const FIELD_LABELS: Partial<Record<keyof DeclaracaoInfo, string>> = {
   anoCalendario: 'Ano-calendário',
+  anoReferencia: 'Programa da Receita',
   numeroRecibo: 'Número do recibo',
   dataEvento: 'Data do evento',
   cnpj: 'CNPJ',
@@ -320,7 +347,46 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid gap-4 md:grid-cols-4">
-            {field('anoCalendario', { inputMode: 'numeric', maxLength: 4 })}
+            <div className="space-y-1.5">
+              <Label htmlFor="dmed-anoReferencia">Programa da Receita</Label>
+              <select
+                id="dmed-anoReferencia"
+                className={SELECT_CLASS}
+                value={form.anoReferencia}
+                onChange={(e) => {
+                  const ref = Number(e.target.value);
+                  const { min, max } = anosCalendarioAceitos(ref, form.situacaoEspecial);
+                  const ac = Math.min(Math.max(Number(form.anoCalendario), min), max);
+                  update('anoReferencia', e.target.value);
+                  update('anoCalendario', String(ac));
+                }}
+              >
+                {anosReferenciaDisponiveis().map((y) => (
+                  <option key={y} value={y}>
+                    PGD Dmed {y}
+                    {y > PGD_DMED_PUBLICADO ? ' (ainda não publicado)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dmed-anoCalendario">Ano-calendário</Label>
+              <select
+                id="dmed-anoCalendario"
+                className={SELECT_CLASS}
+                value={form.anoCalendario}
+                onChange={(e) => update('anoCalendario', e.target.value)}
+              >
+                {range(
+                  anosCalendarioAceitos(Number(form.anoReferencia), form.situacaoEspecial).min,
+                  anosCalendarioAceitos(Number(form.anoReferencia), form.situacaoEspecial).max,
+                ).map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="flex items-end gap-2 pb-2">
               <input
                 id="dmed-retificadora"
@@ -336,12 +402,27 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
                 id="dmed-situacao"
                 type="checkbox"
                 checked={form.situacaoEspecial}
-                onChange={(e) => update('situacaoEspecial', e.target.checked)}
+                onChange={(e) => {
+                  update('situacaoEspecial', e.target.checked);
+                  const { min, max } = anosCalendarioAceitos(Number(form.anoReferencia), e.target.checked);
+                  update('anoCalendario', String(Math.min(Math.max(Number(form.anoCalendario), min), max)));
+                }}
               />
               <Label htmlFor="dmed-situacao">Situação especial</Label>
             </div>
             {form.situacaoEspecial && field('dataEvento', { placeholder: 'DD/MM/AAAA', maxLength: 10 })}
           </div>
+          {Number(form.anoReferencia) > PGD_DMED_PUBLICADO ? (
+            <Alert variant="warning">
+              <AlertDescription>
+                O PGD Dmed {form.anoReferencia} ainda não foi publicado pela Receita. O PGD Dmed {PGD_DMED_PUBLICADO}, o
+                disponível hoje, só aceita ano-calendário até {PGD_DMED_PUBLICADO - 1} e recusa este arquivo com &quot;Ano
+                referência não permitido&quot;. Gere assim para entregar os dados de {Number(form.anoReferencia) - 1} quando o
+                novo programa sair, ou escolha o PGD Dmed {PGD_DMED_PUBLICADO} para declarar um ano até{' '}
+                {PGD_DMED_PUBLICADO - 1}.
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
           <div>
             <h3 className="mb-3 text-sm font-semibold text-slate-700">Declarante (prestador de serviço de saúde)</h3>
