@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { Input, selectClass } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCnpj } from '@/engine/br';
 import type { ColumnMapping, CompanyOption, DmedField, TemplateOption } from '@/engine/types';
@@ -21,8 +21,7 @@ import {
 
 const DMED_FIELDS = Object.keys(DMED_FIELD_LABELS) as DmedField[];
 
-const SELECT_CLASS =
-  'flex h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1';
+const SELECT_CLASS = selectClass;
 
 function buildSelectionMap(mappings: ColumnMapping[]): Partial<Record<DmedField, string>> {
   const next: Partial<Record<DmedField, string>> = {};

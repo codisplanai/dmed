@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { Input, selectClass } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { normalizeDmedDeclarante, type DmedDeclarante } from '@/dmed/declarante';
 import { digitsOnly, formatCnpj, isValidCnpj, isValidCpf } from '@/engine/br';
@@ -33,8 +33,7 @@ const PADRAO_LABELS: Record<PadraoXml, string> = {
   nacional: 'Padrão Nacional',
 };
 
-const SELECT_CLASS =
-  'flex h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-1';
+const SELECT_CLASS = selectClass;
 
 function maskCnpjInput(raw: string): string {
   const d = digitsOnly(raw).slice(0, 14);
