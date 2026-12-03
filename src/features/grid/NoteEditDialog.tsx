@@ -402,75 +402,77 @@ export function NoteEditDialog({
           <aside className="order-first space-y-3 border-b border-slate-200 bg-slate-50/70 p-5 lg:order-last lg:border-b-0 lg:border-l">
             {calcOpen && <QuickCalculator />}
 
-            <section aria-labelledby="disc-title" className="lg:sticky lg:top-0">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div>
-                  <h3 id="disc-title" className="text-sm font-semibold text-slate-900">
-                    Discriminação original
-                  </h3>
-                  <p className="text-[11px] text-slate-500">Texto da NFS-e, use como referência</p>
+            <div className="space-y-3 lg:sticky lg:top-0">
+              <section aria-labelledby="disc-title">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 id="disc-title" className="text-sm font-semibold text-slate-900">
+                      Discriminação original
+                    </h3>
+                    <p className="text-[11px] text-slate-500">Texto da NFS-e, use como referência</p>
+                  </div>
+                  {head.discriminacao && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyDisc}
+                      className="h-7 bg-white px-2.5 text-xs"
+                    >
+                      {copiedDisc ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedDisc ? 'Copiado' : 'Copiar'}
+                    </Button>
+                  )}
                 </div>
-                {head.discriminacao && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCopyDisc}
-                    className="h-7 bg-white px-2.5 text-xs"
-                  >
-                    {copiedDisc ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copiedDisc ? 'Copiado' : 'Copiar'}
-                  </Button>
-                )}
-              </div>
-              <pre
-                className={cn(
-                  'max-h-[45vh] overflow-y-auto rounded-lg border border-l-4 border-slate-200 border-l-sky-400 bg-white p-3.5 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-slate-900 shadow-sm select-text',
-                  !head.discriminacao && 'border-l-slate-300 text-slate-400 italic',
-                )}
-              >
-                {head.discriminacao || 'Sem discriminação nesta nota.'}
-              </pre>
-            </section>
+                <pre
+                  className={cn(
+                    'max-h-[45vh] overflow-y-auto rounded-lg border border-l-4 border-slate-200 border-l-sky-400 bg-white p-3.5 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-slate-900 shadow-sm select-text',
+                    !head.discriminacao && 'border-l-slate-300 text-slate-400 italic',
+                  )}
+                >
+                  {head.discriminacao || 'Sem discriminação nesta nota.'}
+                </pre>
+              </section>
+
+              {/* Pendências logo abaixo da fonte, para conferir lado a lado */}
+              {(allFlags.length > 0 || allInvalidCpfs.length > 0) && (
+                <section
+                  aria-label="Pontos para revisar"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950"
+                >
+                  <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                    Pontos para revisar
+                  </p>
+                  <ul className="space-y-1.5">
+                    {allFlags.map((flag) => {
+                      const info = FLAG_DETAILS[flag];
+                      return (
+                        <li key={flag} className="flex gap-2">
+                          <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                          <span>
+                            <span className="font-semibold">{info.label}: </span>
+                            {info.description}
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {allInvalidCpfs.length > 0 && (
+                      <li className="flex gap-2 text-red-800">
+                        <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                        <span>
+                          <span className="font-semibold">CPFs inválidos: </span>
+                          <span className="font-mono">{allInvalidCpfs.join(', ')}</span>
+                        </span>
+                      </li>
+                    )}
+                  </ul>
+                </section>
+              )}
+            </div>
           </aside>
 
           <div className="space-y-5 p-5">
-            {/* Pendências em destaque no topo, para orientar a revisão */}
-            {(allFlags.length > 0 || allInvalidCpfs.length > 0) && (
-              <section
-                aria-label="Pontos para revisar"
-                className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950"
-              >
-                <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                  Pontos para revisar
-                </p>
-                <ul className="space-y-1.5">
-                  {allFlags.map((flag) => {
-                    const info = FLAG_DETAILS[flag];
-                    return (
-                      <li key={flag} className="flex gap-2">
-                        <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                        <span>
-                          <span className="font-semibold">{info.label}: </span>
-                          {info.description}
-                        </span>
-                      </li>
-                    );
-                  })}
-                  {allInvalidCpfs.length > 0 && (
-                    <li className="flex gap-2 text-red-800">
-                      <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
-                      <span>
-                        <span className="font-semibold">CPFs inválidos: </span>
-                        <span className="font-mono">{allInvalidCpfs.join(', ')}</span>
-                      </span>
-                    </li>
-                  )}
-                </ul>
-              </section>
-            )}
-
             {/* Titular */}
             <section aria-labelledby="titular-title" className="space-y-3">
               <h3 id="titular-title" className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
