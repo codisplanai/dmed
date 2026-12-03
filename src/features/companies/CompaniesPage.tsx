@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -305,39 +305,46 @@ function DmedInput({
 }
 
 export type CompaniesPageProps = {
-  onCompaniesChanged?: () => void | Promise<void>;
+  /** Lista que o app já tem em memória: aparece na hora, sem "Carregando...". */
+  initialCompanies?: CompanyRecord[];
+  /** Recebe a lista recém-carregada, para o app não precisar buscar de novo. */
+  onCompaniesChanged?: (companies?: CompanyRecord[]) => void | Promise<void>;
 };
 
-export function CompaniesPage({ onCompaniesChanged }: CompaniesPageProps) {
-  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+export function CompaniesPage({ initialCompanies, onCompaniesChanged }: CompaniesPageProps) {
+  const [companies, setCompanies] = useState<CompanyRecord[]>(initialCompanies ?? []);
+  const [loading, setLoading] = useState(!initialCompanies);
+  const hasInitialListRef = useRef(Boolean(initialCompanies));
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CompanyRecord | null>(null);
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
+  const loadList = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true);
     setError(null);
     try {
       const items = await listCompanies();
       setCompanies(items);
+      return items;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar empresas.');
+      return undefined;
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // Com a lista do app já na tela, só confere se há novidades, sem piscar
   useEffect(() => {
-    void loadList();
+    void loadList({ silent: hasInitialListRef.current });
   }, [loadList]);
 
   const handleSave = async (data: CompanyInput) => {
     await upsertCompany(data);
     setDialogOpen(false);
     setEditing(null);
-    await loadList();
-    await onCompaniesChanged?.();
+    const items = await loadList();
+    await onCompaniesChanged?.(items);
   };
 
   const handleDelete = async (company: CompanyRecord) => {
@@ -351,8 +358,8 @@ export function CompaniesPage({ onCompaniesChanged }: CompaniesPageProps) {
     setError(null);
     try {
       await deleteCompany(company.id);
-      await loadList();
-      await onCompaniesChanged?.();
+      const items = await loadList();
+      await onCompaniesChanged?.(items);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao excluir empresa.');
     }

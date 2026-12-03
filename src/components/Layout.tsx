@@ -3,6 +3,7 @@ import { LogOut, Monitor, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { Logo, APP_NAME } from '@/components/Logo';
 import { Button } from '@/components/ui/button';
+import { prefetchRoute } from '@/lib/lazyModules';
 import { useTheme, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -61,6 +62,8 @@ export function Layout({ children, userEmail, onSignOut, hideNav = false }: Layo
                     key={item.to}
                     to={item.to}
                     end={item.to === '/'}
+                    onPointerEnter={() => prefetchRoute(item.to)}
+                    onFocus={() => prefetchRoute(item.to)}
                     className={({ isActive }) =>
                       cn(
                         'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',

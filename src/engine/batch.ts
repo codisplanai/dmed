@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import { allocateNfse } from './allocate';
 import { parseDiscriminacao } from './discriminacao';
 import { filterNfseDocs } from './filters';
@@ -45,6 +44,8 @@ export async function expandUploadedFiles(
       try {
         const buffer = await file.arrayBuffer();
         assertZipUpload(file.name, buffer);
+        // jszip só é baixado quando o lote tem um .zip
+        const { default: JSZip } = await import('jszip');
         const zip = await JSZip.loadAsync(buffer);
         const xmlEntries = Object.values(zip.files).filter((entry) =>
           isZipXmlEntry(entry.name, entry.dir),
@@ -80,26 +81,34 @@ export async function expandUploadedFiles(
   return { inputs, errors };
 }
 
-/** Run the full parse -> filter -> discriminacao -> allocate pipeline on XML inputs. */
-export function processBatchInputs(
-  inputs: BatchFileInput[],
-  settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
-): BatchResult {
-  const allDocs: NfseDoc[] = [];
-  const cancelEventKeys = new Set<string>();
-  const errors: BatchError[] = [];
+interface ParsedInputs {
+  allDocs: NfseDoc[];
+  cancelEventKeys: Set<string>;
+  errors: BatchError[];
+}
 
-  for (const input of inputs) {
-    const parsed = parseNfseXml(input.content, input.name);
-    if (parsed.error) {
-      errors.push({ arquivo: input.name, erro: parsed.error });
-    }
-    for (const key of parsed.cancelEventKeys) {
-      cancelEventKeys.add(key);
-    }
-    allDocs.push(...parsed.docs);
+function createParsedInputs(): ParsedInputs {
+  return { allDocs: [], cancelEventKeys: new Set<string>(), errors: [] };
+}
+
+function parseInputInto(acc: ParsedInputs, input: BatchFileInput): void {
+  const parsed = parseNfseXml(input.content, input.name);
+  if (parsed.error) {
+    acc.errors.push({ arquivo: input.name, erro: parsed.error });
   }
+  for (const key of parsed.cancelEventKeys) {
+    acc.cancelEventKeys.add(key);
+  }
+  for (const doc of parsed.docs) {
+    acc.allDocs.push(doc);
+  }
+}
 
+function finishBatch(
+  inputs: BatchFileInput[],
+  { allDocs, cancelEventKeys, errors }: ParsedInputs,
+  settings: ParserSettings,
+): BatchResult {
   const { valid, skipped } = filterNfseDocs(allDocs, cancelEventKeys);
   const rows: DmedRow[] = [];
   let valorTotalCents = 0;
@@ -127,13 +136,55 @@ export function processBatchInputs(
   };
 }
 
+/** Run the full parse -> filter -> discriminacao -> allocate pipeline on XML inputs. */
+export function processBatchInputs(
+  inputs: BatchFileInput[],
+  settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
+): BatchResult {
+  const acc = createParsedInputs();
+  for (const input of inputs) {
+    parseInputInto(acc, input);
+  }
+  return finishBatch(inputs, acc, settings);
+}
+
+/** Tempo máximo de trabalho contínuo antes de devolver a vez ao navegador. */
+const YIELD_BUDGET_MS = 40;
+
+function yieldToBrowser(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (scheduler?.yield) return scheduler.yield();
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Mesmo resultado de `processBatchInputs`, mas lê os XMLs em fatias e cede a
+ * vez ao navegador entre elas, para a tela não congelar em lotes grandes.
+ * (O DOMParser não existe em Web Workers, por isso não dá para tirar da thread principal.)
+ */
+export async function processBatchInputsAsync(
+  inputs: BatchFileInput[],
+  settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
+): Promise<BatchResult> {
+  const acc = createParsedInputs();
+  let sliceStart = performance.now();
+  for (const input of inputs) {
+    parseInputInto(acc, input);
+    if (performance.now() - sliceStart > YIELD_BUDGET_MS) {
+      await yieldToBrowser();
+      sliceStart = performance.now();
+    }
+  }
+  return finishBatch(inputs, acc, settings);
+}
+
 /** Expand .xml/.zip File objects and process the resulting batch. */
 export async function processBatchFiles(
   files: File[],
   settings: ParserSettings = DEFAULT_PARSER_SETTINGS,
 ): Promise<BatchResult> {
   const { inputs, errors: expandErrors } = await expandUploadedFiles(files);
-  const result = processBatchInputs(inputs, settings);
+  const result = await processBatchInputsAsync(inputs, settings);
   if (expandErrors.length === 0) {
     return result;
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { FileSpreadsheet, Trash2, UploadCloud } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { formatCnpj } from '@/engine/br';
 import type { ColumnMapping, CompanyOption, DmedField, TemplateOption } from '@/engine/types';
 import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
-import { detectTemplateHeaders, type DetectedTemplate } from '@/export/headers';
+import type { DetectedTemplate } from '@/export/headers';
+import { loadTemplateHeaders, prefetchWhenIdle } from '@/lib/lazyModules';
 import { assertSpreadsheetUpload } from '@/lib/fileGuards';
 import {
   deleteTemplate,
@@ -228,35 +229,46 @@ interface PendingTemplateUpload {
 export type TemplatesPageProps = {
   userId: string;
   companies?: CompanyOption[];
-  onTemplatesChanged?: () => void | Promise<void>;
+  /** Lista que o app já tem em memória: aparece na hora, sem "Carregando...". */
+  initialTemplates?: TemplateOption[];
+  /** Recebe a lista recém-carregada, para o app não precisar buscar de novo. */
+  onTemplatesChanged?: (templates?: TemplateOption[]) => void | Promise<void>;
 };
 
 export function TemplatesPage({
   userId,
   companies = [],
+  initialTemplates,
   onTemplatesChanged,
 }: TemplatesPageProps) {
-  const [templates, setTemplates] = useState<TemplateOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [templates, setTemplates] = useState<TemplateOption[]>(initialTemplates ?? []);
+  const [loading, setLoading] = useState(!initialTemplates);
+  const hasInitialListRef = useRef(Boolean(initialTemplates));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTemplateUpload | null>(null);
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
+  const loadList = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true);
     setError(null);
     try {
       const items = await listTemplates();
       setTemplates(items);
+      return items;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar modelos.');
+      return undefined;
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // Com a lista do app já na tela, só confere se há novidades, sem piscar
   useEffect(() => {
-    void loadList();
+    void loadList({ silent: hasInitialListRef.current });
   }, [loadList]);
+
+  // O próximo passo provável é enviar um modelo: deixa o leitor de planilha pronto
+  useEffect(() => prefetchWhenIdle(loadTemplateHeaders), []);
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -268,6 +280,7 @@ export function TemplatesPage({
       const buffer = await file.arrayBuffer();
       const fileType: 'xlsx' | 'csv' = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
       assertSpreadsheetUpload(file.name, buffer, fileType);
+      const { detectTemplateHeaders } = await loadTemplateHeaders();
       const detected = detectTemplateHeaders(buffer, fileType);
       const defaultName = file.name.replace(/\.(xlsx|csv)$/i, '');
       setPending({ file, fileType, buffer, detected, defaultName });
@@ -278,10 +291,11 @@ export function TemplatesPage({
     }
   };
 
-  const redetectHeaders = (sheetName?: string, headerRow?: number) => {
+  const redetectHeaders = async (sheetName?: string, headerRow?: number) => {
     if (!pending) return;
     setError(null);
     try {
+      const { detectTemplateHeaders } = await loadTemplateHeaders();
       const detected = detectTemplateHeaders(
         pending.buffer,
         pending.fileType,
@@ -315,8 +329,8 @@ export function TemplatesPage({
       mappings: payload.mappings,
     });
     setPending(null);
-    await loadList();
-    await onTemplatesChanged?.();
+    const items = await loadList();
+    await onTemplatesChanged?.(items);
   };
 
   const handleDelete = async (template: TemplateOption) => {
@@ -326,8 +340,8 @@ export function TemplatesPage({
     setError(null);
     try {
       await deleteTemplate(template.id, template.storagePath);
-      await loadList();
-      await onTemplatesChanged?.();
+      const items = await loadList();
+      await onTemplatesChanged?.(items);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao excluir modelo.');
     }
@@ -386,7 +400,7 @@ export function TemplatesPage({
                       className={SELECT_CLASS}
                       value={pending.detected.sheetName}
                       onChange={(e) =>
-                        redetectHeaders(e.target.value, pending.detected.headerRow)
+                        void redetectHeaders(e.target.value, pending.detected.headerRow)
                       }
                     >
                       {pending.detected.sheetNames.map((sheet) => (
@@ -407,7 +421,7 @@ export function TemplatesPage({
                     value={pending.detected.headerRow}
                     onChange={(e) => {
                       const nextRow = Math.max(1, Number(e.target.value) || 1);
-                      redetectHeaders(pending.detected.sheetName, nextRow);
+                      void redetectHeaders(pending.detected.sheetName, nextRow);
                     }}
                   />
                 </div>

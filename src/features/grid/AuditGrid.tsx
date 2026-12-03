@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -189,6 +189,132 @@ function AuditStatusCell({
   );
 }
 
+/** Linhas desenhadas de imediato; o resto entra em fatias crescentes sem travar a tela. */
+const FIRST_RENDER_ROWS = 100;
+
+type AuditGridRowProps = {
+  row: DmedRow;
+  onUpdateRow: AuditGridProps['onUpdateRow'];
+  onDeleteRow: (id: string) => void;
+  onOpenNote: (row: DmedRow) => void;
+};
+
+/**
+ * Uma linha da grade. É memoizada: ao digitar numa célula, só a linha editada
+ * é redesenhada (as outras recebem o mesmo objeto `row` e as mesmas funções).
+ */
+const AuditGridRow = memo(function AuditGridRow({
+  row,
+  onUpdateRow,
+  onDeleteRow,
+  onOpenNote,
+}: AuditGridRowProps) {
+  const needsReview = rowNeedsReview(row);
+  return (
+    <tr
+      data-flagged={needsReview ? 'true' : 'false'}
+      className={cn(
+        'border-b border-l-2 border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-slate-50',
+        needsReview ? 'border-l-amber-400' : 'border-l-transparent',
+      )}
+    >
+      <td className="px-1 py-1">
+        <button
+          type="button"
+          aria-label={`Editar nota ${row.nota || row.id}`}
+          title="Clique para abrir edição da nota"
+          onClick={() => onOpenNote(row)}
+          className={cn(
+            MONO_CELL_CLASS,
+            'inline-flex h-8 w-full cursor-pointer items-center truncate rounded-md px-2 text-left text-slate-900 transition-colors hover:bg-slate-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20',
+            !row.nota && 'text-slate-400',
+          )}
+        >
+          {row.nota || '—'}
+        </button>
+      </td>
+
+      <td className="px-1 py-1">
+        <RequiredTextCellInput
+          ariaLabel={DMED_FIELD_LABELS.cpf_titular}
+          value={row.cpfTitular}
+          onCommit={(val) => onUpdateRow(row.id, 'cpfTitular', val)}
+          className={MONO_CELL_CLASS}
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <RequiredTextCellInput
+          ariaLabel={DMED_FIELD_LABELS.nome_titular}
+          value={row.nomeTitular}
+          onCommit={(val) => onUpdateRow(row.id, 'nomeTitular', val)}
+          className="w-full"
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <MoneyCellInput
+          ariaLabel={DMED_FIELD_LABELS.valor_titular}
+          valueCents={row.valorTitularCents}
+          onCommit={(cents) => onUpdateRow(row.id, 'valorTitularCents', cents)}
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <OptionalTextCellInput
+          ariaLabel={DMED_FIELD_LABELS.nasc_dependente}
+          value={row.nascDependente}
+          onCommit={(val) => onUpdateRow(row.id, 'nascDependente', val)}
+          className={MONO_CELL_CLASS}
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <OptionalTextCellInput
+          ariaLabel={DMED_FIELD_LABELS.cpf_dependente}
+          value={row.cpfDependente}
+          onCommit={(val) => onUpdateRow(row.id, 'cpfDependente', val)}
+          className={MONO_CELL_CLASS}
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <OptionalTextCellInput
+          ariaLabel={DMED_FIELD_LABELS.nome_dependente}
+          value={row.nomeDependente}
+          onCommit={(val) => onUpdateRow(row.id, 'nomeDependente', val)}
+          className="w-full"
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <MoneyCellInput
+          ariaLabel={DMED_FIELD_LABELS.valor_dependente}
+          valueCents={row.valorDependenteCents}
+          onCommit={(cents) => onUpdateRow(row.id, 'valorDependenteCents', cents)}
+        />
+      </td>
+
+      <td className="px-1 py-1">
+        <AuditStatusCell row={row} needsReview={needsReview} onOpenModal={() => onOpenNote(row)} />
+      </td>
+
+      <td className="px-1 py-1 text-center">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Excluir linha"
+          title="Excluir linha"
+          onClick={() => onDeleteRow(row.id)}
+          className="text-slate-500 hover:text-red-600"
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </td>
+    </tr>
+  );
+});
+
 export function AuditGrid({
   batchRevision,
   rows,
@@ -227,6 +353,34 @@ export function AuditGrid({
     [rows, filter],
   );
 
+  // Renderização progressiva: num lote novo (ou ao trocar o filtro) a grade aparece
+  // na hora com as primeiras linhas e o restante é acrescentado em fatias de baixa
+  // prioridade, então a tela continua respondendo durante lotes grandes.
+  const progressKey = `${batchRevision}:${filter}`;
+  const [renderProgress, setRenderProgress] = useState({
+    key: progressKey,
+    limit: FIRST_RENDER_ROWS,
+  });
+  const renderLimit =
+    renderProgress.key === progressKey ? renderProgress.limit : FIRST_RENDER_ROWS;
+  useEffect(() => {
+    if (renderLimit === Infinity) return undefined;
+    if (renderLimit >= visibleRows.length) {
+      // Terminou: daqui em diante tudo é desenhado direto (ex.: "Adicionar linha")
+      setRenderProgress({ key: progressKey, limit: Infinity });
+      return undefined;
+    }
+    const id = window.setTimeout(() => {
+      startTransition(() => {
+        // Dobra a cada passo: poucas rodadas de layout mesmo em lotes de milhares de linhas
+        setRenderProgress({ key: progressKey, limit: renderLimit * 2 });
+      });
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [progressKey, renderLimit, visibleRows.length]);
+  const renderedRows =
+    visibleRows.length > renderLimit ? visibleRows.slice(0, renderLimit) : visibleRows;
+
   // Keep only notes that still have rows in the grid
   const existingNoteKeySet = useMemo(() => new Set(rows.map(getNoteKey)), [rows]);
   const activeNavKeys = useMemo(
@@ -258,6 +412,14 @@ export function AuditGrid({
     },
     [visibleRows],
   );
+
+  // Referência estável para as linhas memoizadas: a função muda a cada edição
+  // (depende de visibleRows), mas as linhas não precisam ser redesenhadas por isso.
+  const openNoteModalRef = useRef(openNoteModal);
+  useEffect(() => {
+    openNoteModalRef.current = openNoteModal;
+  }, [openNoteModal]);
+  const openNoteModalStable = useCallback((row: DmedRow) => openNoteModalRef.current(row), []);
 
   const closeNoteModal = useCallback(() => {
     setEditingNoteKey(null);
@@ -448,117 +610,15 @@ export function AuditGrid({
                     </td>
                   </tr>
                 ) : (
-                  visibleRows.map((row) => {
-                    const needsReview = rowNeedsReview(row);
-                    return (
-                      <tr
-                        key={`${batchRevision}:${row.id}`}
-                        data-flagged={needsReview ? 'true' : 'false'}
-                        className={cn(
-                          'border-b border-l-2 border-slate-100 bg-white transition-colors last:border-b-0 hover:bg-slate-50',
-                          needsReview ? 'border-l-amber-400' : 'border-l-transparent',
-                        )}
-                      >
-                        <td className="px-1 py-1">
-                          <button
-                            type="button"
-                            aria-label={`Editar nota ${row.nota || row.id}`}
-                            title="Clique para abrir edição da nota"
-                            onClick={() => openNoteModal(row)}
-                            className={cn(
-                              MONO_CELL_CLASS,
-                              'inline-flex h-8 w-full cursor-pointer items-center truncate rounded-md px-2 text-left text-slate-900 transition-colors hover:bg-slate-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20',
-                              !row.nota && 'text-slate-400',
-                            )}
-                          >
-                            {row.nota || '—'}
-                          </button>
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <RequiredTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.cpf_titular}
-                            value={row.cpfTitular}
-                            onCommit={(val) => onUpdateRow(row.id, 'cpfTitular', val)}
-                            className={MONO_CELL_CLASS}
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <RequiredTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.nome_titular}
-                            value={row.nomeTitular}
-                            onCommit={(val) => onUpdateRow(row.id, 'nomeTitular', val)}
-                            className="w-full"
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <MoneyCellInput
-                            ariaLabel={DMED_FIELD_LABELS.valor_titular}
-                            valueCents={row.valorTitularCents}
-                            onCommit={(cents) => onUpdateRow(row.id, 'valorTitularCents', cents)}
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <OptionalTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.nasc_dependente}
-                            value={row.nascDependente}
-                            onCommit={(val) => onUpdateRow(row.id, 'nascDependente', val)}
-                            className={MONO_CELL_CLASS}
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <OptionalTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.cpf_dependente}
-                            value={row.cpfDependente}
-                            onCommit={(val) => onUpdateRow(row.id, 'cpfDependente', val)}
-                            className={MONO_CELL_CLASS}
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <OptionalTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.nome_dependente}
-                            value={row.nomeDependente}
-                            onCommit={(val) => onUpdateRow(row.id, 'nomeDependente', val)}
-                            className="w-full"
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <MoneyCellInput
-                            ariaLabel={DMED_FIELD_LABELS.valor_dependente}
-                            valueCents={row.valorDependenteCents}
-                            onCommit={(cents) => onUpdateRow(row.id, 'valorDependenteCents', cents)}
-                          />
-                        </td>
-
-                        <td className="px-1 py-1">
-                          <AuditStatusCell
-                            row={row}
-                            needsReview={needsReview}
-                            onOpenModal={() => openNoteModal(row)}
-                          />
-                        </td>
-
-                        <td className="px-1 py-1 text-center">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Excluir linha"
-                            title="Excluir linha"
-                            onClick={() => onDeleteRow(row.id)}
-                            className="text-slate-500 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  renderedRows.map((row) => (
+                    <AuditGridRow
+                      key={`${batchRevision}:${row.id}`}
+                      row={row}
+                      onUpdateRow={onUpdateRow}
+                      onDeleteRow={onDeleteRow}
+                      onOpenNote={openNoteModalStable}
+                    />
+                  ))
                 )}
               </tbody>
             </table>
