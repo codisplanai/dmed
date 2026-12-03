@@ -175,7 +175,7 @@ describe('AuditGrid hover audit + NoteEditDialog', () => {
     expect(within(dialog).getByLabelText('Valor do Serviço (Titular)')).toHaveValue('200,00');
 
     // Add another dependent
-    await user.click(within(dialog).getByRole('button', { name: /\+ dependente/i }));
+    await user.click(within(dialog).getByRole('button', { name: /adicionar dependente/i }));
     expect(within(dialog).getAllByLabelText('Nome do Dependente')).toHaveLength(2);
 
     // Quick calculator
@@ -234,7 +234,7 @@ describe('AuditGrid hover audit + NoteEditDialog', () => {
 
     await user.click(screen.getAllByRole('button', { name: /editar nota 102/i })[0]);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/1 \/ 2 · Revisar/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 de 2 · Revisar/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Nome do Titular')).toHaveValue('BIA REVISAR');
 
     // ArrowRight / ArrowLeft must NOT navigate notes
@@ -245,12 +245,12 @@ describe('AuditGrid hover audit + NoteEditDialog', () => {
 
     // ArrowDown moves to note 103 (skips duplicate row of 102 and skips filtered-out 101)
     await user.keyboard('{ArrowDown}');
-    expect(within(dialog).getByText(/2 \/ 2 · Revisar/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 de 2 · Revisar/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Nome do Titular')).toHaveValue('CARLOS REVISAR');
 
     // ArrowUp moves back to note 102
     await user.keyboard('{ArrowUp}');
-    expect(within(dialog).getByText(/1 \/ 2 · Revisar/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 de 2 · Revisar/)).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Nome do Titular')).toHaveValue('BIA REVISAR');
   });
 
