@@ -69,6 +69,7 @@ describe('readCorrectedSheet', () => {
       result.entries,
       {
         anoCalendario: 2026,
+        anoReferencia: 2027,
         retificadora: false,
         situacaoEspecial: false,
         cnpj: '11222333000181',
@@ -81,7 +82,7 @@ describe('readCorrectedSheet', () => {
       },
       { totalPlanilhaCents: result.totalPlanilhaCents, today: new Date(2027, 0, 5) },
     );
-    expect(txt.issues).toEqual([]);
+    expect(txt.issues.filter((i) => i.nivel === 'erro')).toEqual([]);
     expect(txt.txt).toContain('RPPSS|11144477735|MARIA SOUZA|12000|\r\nBRPPSS||20150403|PEDRO SOUZA|8000|\r\n');
     expect(txt.txt).toContain('RPPSS|52998224725|SEM CPF|105050|');
   });

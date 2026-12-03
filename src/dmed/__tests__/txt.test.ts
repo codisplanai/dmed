@@ -22,6 +22,7 @@ const TODAY = new Date(2027, 1, 10);
 function info(overrides: Partial<DeclaracaoInfo> = {}): DeclaracaoInfo {
   return {
     anoCalendario: 2026,
+    anoReferencia: 2027,
     retificadora: false,
     situacaoEspecial: false,
     cnpj: CNPJ,
@@ -96,6 +97,11 @@ describe('gerarDmedTxt', () => {
       { today: TODAY },
     );
     expect(result.txt).toContain(`BRPPSS|${CPF_C}||PEDRO|350|`);
+  });
+
+  it('usa no cabeçalho o ano-referência escolhido', () => {
+    const result = gerarDmedTxt([row({ valorTitularCents: 100 })], info({ anoReferencia: 2026, anoCalendario: 2025 }), { today: TODAY });
+    expect(result.txt?.startsWith('Dmed|2026|2025|N|||\r\n')).toBe(true);
   });
 
   it('preenche retificadora e situação especial', () => {
@@ -177,8 +183,28 @@ describe('agruparPlanilha', () => {
 });
 
 describe('validarDeclaracao', () => {
-  it('aceita dados completos', () => {
-    expect(validarDeclaracao(info(), TODAY)).toEqual([]);
+  it('aceita dados completos para o PGD Dmed já publicado', () => {
+    expect(validarDeclaracao(info({ anoReferencia: 2026, anoCalendario: 2025 }), TODAY)).toEqual([]);
+  });
+
+  it('avisa (sem bloquear) quando o PGD escolhido ainda não foi publicado', () => {
+    const issues = validarDeclaracao(info(), TODAY);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ nivel: 'aviso', campo: 'anoReferencia' });
+    expect(issues[0].mensagem).toContain('Ano referência não permitido');
+  });
+
+  it('recusa ano-calendário que o PGD escolhido não aceita (o erro do PGD Dmed 2026 com dados de 2026)', () => {
+    const issues = validarDeclaracao(info({ anoReferencia: 2026, anoCalendario: 2026 }), TODAY);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ nivel: 'erro', campo: 'anoCalendario' });
+    expect(issues[0].mensagem).toBe(
+      'O PGD Dmed 2026 aceita ano-calendário de 2020 a 2025 (2026 só em situação especial). Para ano-calendário 2026, use o PGD Dmed 2027.',
+    );
+    // Em situação especial o PGD 2026 aceita o próprio 2026.
+    expect(
+      validarDeclaracao(info({ anoReferencia: 2026, anoCalendario: 2026, situacaoEspecial: true, dataEvento: '30/06/2026' }), TODAY),
+    ).toEqual([]);
   });
 
   it('acusa CNPJ, CPFs, telefone e e-mail inválidos', () => {
@@ -195,7 +221,7 @@ describe('validarDeclaracao', () => {
       }),
       TODAY,
     );
-    expect(issues.map((i) => i.campo).sort()).toEqual(
+    expect(issues.filter((i) => i.nivel === 'erro').map((i) => i.campo).sort()).toEqual(
       ['cnes', 'cnpj', 'cpfResponsavelCnpj', 'respoCpf', 'respoDdd', 'respoEmail', 'respoNome', 'respoTelefone'].sort(),
     );
   });
@@ -207,8 +233,9 @@ describe('validarDeclaracao', () => {
   });
 
   it('recusa ano-calendário fora do leiaute', () => {
-    expect(validarDeclaracao(info({ anoCalendario: 2019 }), TODAY)[0].campo).toBe('anoCalendario');
-    expect(validarDeclaracao(info({ anoCalendario: 2028 }), TODAY)[0].campo).toBe('anoCalendario');
+    expect(validarDeclaracao(info({ anoReferencia: 2026, anoCalendario: 2019 }), TODAY)[0].campo).toBe('anoCalendario');
+    expect(validarDeclaracao(info({ anoReferencia: 2025, anoCalendario: 2024 }), TODAY)[0].campo).toBe('anoReferencia');
+    expect(validarDeclaracao(info({ anoReferencia: 2029, anoCalendario: 2028 }), TODAY)[0].campo).toBe('anoReferencia');
   });
 });
 

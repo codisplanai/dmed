@@ -31,8 +31,8 @@ async function correctedFile(cpf = '111.444.777-35'): Promise<File> {
 const company = { id: 'c1', cnpj: '11222333000181', razaoSocial: 'Clínica Exemplo Ltda' };
 
 async function fillDeclaracao(user: ReturnType<typeof userEvent.setup>) {
-  await user.clear(screen.getByLabelText('Ano-calendário'));
-  await user.type(screen.getByLabelText('Ano-calendário'), '2025');
+  await user.selectOptions(screen.getByLabelText('Programa da Receita'), '2026');
+  await user.selectOptions(screen.getByLabelText('Ano-calendário'), '2025');
   await user.type(screen.getByLabelText('CPF do responsável perante o CNPJ'), '12345678909');
   await user.type(screen.getByLabelText('CPF do responsável pelo preenchimento'), '12345678909');
   await user.type(screen.getByLabelText('Nome do responsável pelo preenchimento'), 'José');
@@ -132,5 +132,30 @@ describe('DmedTxtPage', () => {
     await waitFor(() => expect(screen.getByText(/Corrija 1 problema/)).toBeInTheDocument());
     expect(screen.getByText(/Linha 5: CPF do titular inválido/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Baixar/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('DmedTxtPage: programa da Receita e ano-calendário', () => {
+  afterEach(cleanup);
+
+  it('limita o ano-calendário ao que o PGD escolhido aceita e avisa quando o PGD ainda não saiu', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 3));
+    try {
+      const user = userEvent.setup();
+      render(<DmedTxtPage companies={[]} templates={[]} />);
+      // Padrão em dezembro/2026: dados de 2026, para o PGD Dmed 2027.
+      expect(screen.getByLabelText('Programa da Receita')).toHaveValue('2027');
+      expect(screen.getByLabelText('Ano-calendário')).toHaveValue('2026');
+      expect(screen.getByText(/O PGD Dmed 2027 ainda não foi publicado/)).toBeInTheDocument();
+
+      await user.selectOptions(screen.getByLabelText('Programa da Receita'), '2026');
+      expect(screen.getByLabelText('Ano-calendário')).toHaveValue('2025');
+      const anos = Array.from((screen.getByLabelText('Ano-calendário') as HTMLSelectElement).options).map((o) => o.value);
+      expect(anos).toEqual(['2025', '2024', '2023', '2022', '2021', '2020']);
+      expect(screen.queryByText(/ainda não foi publicado pela Receita/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
