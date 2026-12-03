@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -189,6 +189,9 @@ function AuditStatusCell({
   );
 }
 
+/** Linhas desenhadas de imediato; o resto entra em fatias crescentes sem travar a tela. */
+const FIRST_RENDER_ROWS = 100;
+
 type AuditGridRowProps = {
   row: DmedRow;
   onUpdateRow: AuditGridProps['onUpdateRow'];
@@ -349,6 +352,34 @@ export function AuditGrid({
     () => (filter === 'todos' ? rows : rows.filter((row) => matchesRowFilter(row, filter))),
     [rows, filter],
   );
+
+  // Renderização progressiva: num lote novo (ou ao trocar o filtro) a grade aparece
+  // na hora com as primeiras linhas e o restante é acrescentado em fatias de baixa
+  // prioridade, então a tela continua respondendo durante lotes grandes.
+  const progressKey = `${batchRevision}:${filter}`;
+  const [renderProgress, setRenderProgress] = useState({
+    key: progressKey,
+    limit: FIRST_RENDER_ROWS,
+  });
+  const renderLimit =
+    renderProgress.key === progressKey ? renderProgress.limit : FIRST_RENDER_ROWS;
+  useEffect(() => {
+    if (renderLimit === Infinity) return undefined;
+    if (renderLimit >= visibleRows.length) {
+      // Terminou: daqui em diante tudo é desenhado direto (ex.: "Adicionar linha")
+      setRenderProgress({ key: progressKey, limit: Infinity });
+      return undefined;
+    }
+    const id = window.setTimeout(() => {
+      startTransition(() => {
+        // Dobra a cada passo: poucas rodadas de layout mesmo em lotes de milhares de linhas
+        setRenderProgress({ key: progressKey, limit: renderLimit * 2 });
+      });
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [progressKey, renderLimit, visibleRows.length]);
+  const renderedRows =
+    visibleRows.length > renderLimit ? visibleRows.slice(0, renderLimit) : visibleRows;
 
   // Keep only notes that still have rows in the grid
   const existingNoteKeySet = useMemo(() => new Set(rows.map(getNoteKey)), [rows]);
@@ -579,7 +610,7 @@ export function AuditGrid({
                     </td>
                   </tr>
                 ) : (
-                  visibleRows.map((row) => (
+                  renderedRows.map((row) => (
                     <AuditGridRow
                       key={`${batchRevision}:${row.id}`}
                       row={row}
