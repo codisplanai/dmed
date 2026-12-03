@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
@@ -10,12 +10,37 @@ import {
   recordProcessingBatch,
   updateCompanyDmedDeclarante,
 } from '@/features/companies/companiesApi';
-import { CompaniesPage } from '@/features/companies/CompaniesPage';
-import { DmedTxtPage } from '@/features/dmedTxt/DmedTxtPage';
 import { listTemplates, downloadTemplateBuffer } from '@/features/templates/templatesApi';
-import { TemplatesPage } from '@/features/templates/TemplatesPage';
-import { ProcessPage } from '@/features/upload/ProcessPage';
+import {
+  loadCompaniesPage,
+  loadDmedTxtPage,
+  loadProcessPage,
+  loadTemplatesPage,
+  prefetchAllRoutes,
+  whenIdle,
+} from '@/lib/lazyModules';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+
+// Cada página vira um arquivo JS próprio, baixado só quando é aberta (ou pré-carregado ocioso)
+const ProcessPage = lazy(() => loadProcessPage().then((m) => ({ default: m.ProcessPage })));
+const CompaniesPage = lazy(() => loadCompaniesPage().then((m) => ({ default: m.CompaniesPage })));
+const TemplatesPage = lazy(() => loadTemplatesPage().then((m) => ({ default: m.TemplatesPage })));
+const DmedTxtPage = lazy(() => loadDmedTxtPage().then((m) => ({ default: m.DmedTxtPage })));
+
+/** Aparece só se a página demorar; em carregamentos rápidos nada pisca. */
+function PageFallback() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setVisible(true), 200);
+    return () => window.clearTimeout(id);
+  }, []);
+  if (!visible) return null;
+  return (
+    <Card className="mx-auto max-w-md">
+      <CardContent className="py-8 text-center text-sm text-slate-500">Carregando...</CardContent>
+    </Card>
+  );
+}
 
 export function App() {
   const configured = isSupabaseConfigured();
@@ -106,6 +131,13 @@ export function App() {
   const isCloudReady = configured && user !== null;
   const requiresAuth = configured && !user;
 
+  // Com o app liberado, baixa as outras páginas em segundo plano: trocar de aba fica instantâneo
+  const appUnlocked = !(configured && authLoading) && !requiresAuth;
+  useEffect(() => {
+    if (!appUnlocked) return undefined;
+    return whenIdle(prefetchAllRoutes);
+  }, [appUnlocked]);
+
   const handleSignOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -143,58 +175,60 @@ export function App() {
             />
           </Routes>
         ) : (
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <ProcessPage
-                  companies={companies}
-                  templates={templates}
-                  loadTemplateBuffer={isCloudReady ? downloadTemplateBuffer : undefined}
-                  onBatchProcessed={isCloudReady ? recordProcessingBatch : undefined}
-                />
-              }
-            />
-            <Route
-              path="/gerar-dmed"
-              element={
-                <DmedTxtPage
-                  companies={companies}
-                  templates={templates}
-                  onSaveDeclarante={
-                    isCloudReady
-                      ? async (companyId, declarante) => {
-                          await updateCompanyDmedDeclarante(companyId, declarante);
-                          await refreshCatalog();
-                        }
-                      : undefined
-                  }
-                />
-              }
-            />
-            <Route
-              path="/empresas"
-              element={
-                <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
-                  <CompaniesPage onCompaniesChanged={refreshCatalog} />
-                </AuthGate>
-              }
-            />
-            <Route
-              path="/modelos"
-              element={
-                <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
-                  {(authedUser) => (
-                    <TemplatesPage
-                      userId={authedUser.id}
-                      companies={companies}
-                      onTemplatesChanged={refreshCatalog}
-                    />
-                  )}
-                </AuthGate>
-              }
-            />
-          </Routes>
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
+              <Route
+                path="/"
+                element={
+                  <ProcessPage
+                    companies={companies}
+                    templates={templates}
+                    loadTemplateBuffer={isCloudReady ? downloadTemplateBuffer : undefined}
+                    onBatchProcessed={isCloudReady ? recordProcessingBatch : undefined}
+                  />
+                }
+              />
+              <Route
+                path="/gerar-dmed"
+                element={
+                  <DmedTxtPage
+                    companies={companies}
+                    templates={templates}
+                    onSaveDeclarante={
+                      isCloudReady
+                        ? async (companyId, declarante) => {
+                            await updateCompanyDmedDeclarante(companyId, declarante);
+                            await refreshCatalog();
+                          }
+                        : undefined
+                    }
+                  />
+                }
+              />
+              <Route
+                path="/empresas"
+                element={
+                  <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
+                    <CompaniesPage onCompaniesChanged={refreshCatalog} />
+                  </AuthGate>
+                }
+              />
+              <Route
+                path="/modelos"
+                element={
+                  <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
+                    {(authedUser) => (
+                      <TemplatesPage
+                        userId={authedUser.id}
+                        companies={companies}
+                        onTemplatesChanged={refreshCatalog}
+                      />
+                    )}
+                  </AuthGate>
+                }
+              />
+            </Routes>
+          </Suspense>
         )}
       </Layout>
     </BrowserRouter>

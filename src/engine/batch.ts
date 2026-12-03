@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import { allocateNfse } from './allocate';
 import { parseDiscriminacao } from './discriminacao';
 import { filterNfseDocs } from './filters';
@@ -45,6 +44,8 @@ export async function expandUploadedFiles(
       try {
         const buffer = await file.arrayBuffer();
         assertZipUpload(file.name, buffer);
+        // jszip só é baixado quando o lote tem um .zip
+        const { default: JSZip } = await import('jszip');
         const zip = await JSZip.loadAsync(buffer);
         const xmlEntries = Object.values(zip.files).filter((entry) =>
           isZipXmlEntry(entry.name, entry.dir),

@@ -10,13 +10,17 @@ import type {
   TemplateConfig,
   TemplateOption,
 } from '@/engine/types';
-import { exportAuditXlsx } from '@/export/audit';
 import { exportDmedCsv } from '@/export/csv';
 import { DEFAULT_TEMPLATE_CONFIG } from '@/export/defaultTemplate';
 import { buildExportFilename, triggerBrowserDownload } from '@/export/download';
-import { detectTemplateHeaders } from '@/export/headers';
 import { assertSpreadsheetUpload } from '@/lib/fileGuards';
-import { exportDmedXlsx } from '@/export/template';
+import {
+  loadAuditExport,
+  loadJsZip,
+  loadTemplateHeaders,
+  loadXlsxTemplateExport,
+  prefetchWhenIdle,
+} from '@/lib/lazyModules';
 import { AuditGrid, type EditableDmedField } from '@/features/grid/AuditGrid';
 import { SummaryCards } from '@/features/upload/SummaryCards';
 import { UploadPanel } from '@/features/upload/UploadPanel';
@@ -94,6 +98,16 @@ export function ProcessPage({
 
   const templateBufferCacheRef = useRef<Map<string, ArrayBuffer>>(new Map());
 
+  // O leitor de ZIP é pequeno e é o próximo passo provável: baixa quando ocioso
+  useEffect(() => prefetchWhenIdle(loadJsZip), []);
+
+  // Com a grade na tela, deixa a exportação pronta para o clique
+  const hasBatch = batchResult !== null;
+  useEffect(() => {
+    if (!hasBatch) return undefined;
+    return prefetchWhenIdle(loadXlsxTemplateExport, loadAuditExport);
+  }, [hasBatch]);
+
   // Keep template selection aligned with company/templates props until user manually picks one
   useEffect(() => {
     if (selectedTemplateValue === '__local__' || hasManualTemplateChoice) {
@@ -146,6 +160,7 @@ export function ProcessPage({
       const buffer = await file.arrayBuffer();
       const fileType: 'xlsx' | 'csv' = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
       assertSpreadsheetUpload(file.name, buffer, fileType);
+      const { detectTemplateHeaders } = await loadTemplateHeaders();
       const detected = detectTemplateHeaders(buffer, fileType);
       const mappings =
         detected.suggestedMappings.length > 0
@@ -275,17 +290,24 @@ export function ProcessPage({
     triggerBrowserDownload(csv, filename, 'text/csv;charset=utf-8');
   };
 
-  const handleExportAudit = () => {
+  const handleExportAudit = async () => {
     if (!batchResult) return;
     setExportError(null);
-    const bytes = exportAuditXlsx({ ...batchResult, rows });
-    const auditLabel = exportCompanyLabel ? `${exportCompanyLabel}-auditoria` : 'auditoria';
-    const filename = buildExportFilename(auditLabel, 'xlsx');
-    triggerBrowserDownload(
-      bytes,
-      filename,
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
+    try {
+      const { exportAuditXlsx } = await loadAuditExport();
+      const bytes = exportAuditXlsx({ ...batchResult, rows });
+      const auditLabel = exportCompanyLabel ? `${exportCompanyLabel}-auditoria` : 'auditoria';
+      const filename = buildExportFilename(auditLabel, 'xlsx');
+      triggerBrowserDownload(
+        bytes,
+        filename,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+    } catch (err) {
+      setExportError(
+        err instanceof Error ? err.message : 'Falha ao gerar o relatório de auditoria.',
+      );
+    }
   };
 
   const handleExportXlsx = async () => {
@@ -311,6 +333,7 @@ export function ProcessPage({
         }
       }
 
+      const { exportDmedXlsx } = await loadXlsxTemplateExport();
       const bytes = await exportDmedXlsx(rows, activeTemplateConfig, templateBuffer);
       const filename = buildExportFilename(exportCompanyLabel, 'xlsx');
       triggerBrowserDownload(

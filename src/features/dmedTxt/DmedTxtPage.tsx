@@ -9,7 +9,6 @@ import { formatBrl, formatCnpj, formatCpf } from '@/engine/br';
 import type { CompanyOption, TemplateConfig, TemplateOption } from '@/engine/types';
 import { DEFAULT_TEMPLATE_CONFIG } from '@/export/defaultTemplate';
 import { triggerBrowserDownload } from '@/export/download';
-import { readCorrectedSheet } from '@/dmed/sheetReader';
 import {
   anoCalendarioSugerido,
   anosCalendarioAceitos,
@@ -20,6 +19,7 @@ import {
 } from '@/dmed/txt';
 import type { DeclaracaoInfo, DmedIssue, DmedTxtResult, SheetReadResult } from '@/dmed/types';
 import { assertSpreadsheetUpload } from '@/lib/fileGuards';
+import { loadSheetReader, prefetchWhenIdle } from '@/lib/lazyModules';
 import { normalizeDmedDeclarante, sameDmedDeclarante, type DmedDeclarante } from '@/dmed/declarante';
 
 export type DmedTxtPageProps = {
@@ -196,6 +196,9 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
     if (companyTemplate) setTemplateValue(companyTemplate.id);
   }, [company, templates]);
 
+  // O próximo passo é enviar a planilha corrigida: deixa o leitor pronto
+  useEffect(() => prefetchWhenIdle(loadSheetReader), []);
+
   // Mudou a planilha ou o modelo: a leitura anterior não vale mais.
   useEffect(() => {
     setSheet(null);
@@ -246,7 +249,9 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
     setFileError(null);
     try {
       const info = toInfo(form);
-      const read = sheet ?? (await readCorrectedSheet(file.buffer, templateConfig, info.anoCalendario));
+      const read =
+        sheet ??
+        (await (await loadSheetReader()).readCorrectedSheet(file.buffer, templateConfig, info.anoCalendario));
       setSheet(read);
       const generated = gerarDmedTxt(read.entries, info, { totalPlanilhaCents: read.totalPlanilhaCents });
       setResult({ ...generated, issues: [...read.issues, ...generated.issues], txt: read.issues.some((i) => i.nivel === 'erro') ? undefined : generated.txt });

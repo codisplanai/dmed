@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { formatCnpj } from '@/engine/br';
 import type { ColumnMapping, CompanyOption, DmedField, TemplateOption } from '@/engine/types';
 import { DMED_FIELD_LABELS } from '@/export/defaultTemplate';
-import { detectTemplateHeaders, type DetectedTemplate } from '@/export/headers';
+import type { DetectedTemplate } from '@/export/headers';
+import { loadTemplateHeaders, prefetchWhenIdle } from '@/lib/lazyModules';
 import { assertSpreadsheetUpload } from '@/lib/fileGuards';
 import {
   deleteTemplate,
@@ -258,6 +259,9 @@ export function TemplatesPage({
     void loadList();
   }, [loadList]);
 
+  // O próximo passo provável é enviar um modelo: deixa o leitor de planilha pronto
+  useEffect(() => prefetchWhenIdle(loadTemplateHeaders), []);
+
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.currentTarget.value = '';
@@ -268,6 +272,7 @@ export function TemplatesPage({
       const buffer = await file.arrayBuffer();
       const fileType: 'xlsx' | 'csv' = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'xlsx';
       assertSpreadsheetUpload(file.name, buffer, fileType);
+      const { detectTemplateHeaders } = await loadTemplateHeaders();
       const detected = detectTemplateHeaders(buffer, fileType);
       const defaultName = file.name.replace(/\.(xlsx|csv)$/i, '');
       setPending({ file, fileType, buffer, detected, defaultName });
@@ -278,10 +283,11 @@ export function TemplatesPage({
     }
   };
 
-  const redetectHeaders = (sheetName?: string, headerRow?: number) => {
+  const redetectHeaders = async (sheetName?: string, headerRow?: number) => {
     if (!pending) return;
     setError(null);
     try {
+      const { detectTemplateHeaders } = await loadTemplateHeaders();
       const detected = detectTemplateHeaders(
         pending.buffer,
         pending.fileType,
@@ -386,7 +392,7 @@ export function TemplatesPage({
                       className={SELECT_CLASS}
                       value={pending.detected.sheetName}
                       onChange={(e) =>
-                        redetectHeaders(e.target.value, pending.detected.headerRow)
+                        void redetectHeaders(e.target.value, pending.detected.headerRow)
                       }
                     >
                       {pending.detected.sheetNames.map((sheet) => (
@@ -407,7 +413,7 @@ export function TemplatesPage({
                     value={pending.detected.headerRow}
                     onChange={(e) => {
                       const nextRow = Math.max(1, Number(e.target.value) || 1);
-                      redetectHeaders(pending.detected.sheetName, nextRow);
+                      void redetectHeaders(pending.detected.sheetName, nextRow);
                     }}
                   />
                 </div>
