@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Calculator,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
   Divide,
+  FileText,
   Plus,
   Trash2,
+  User,
+  UserPlus,
+  Wallet,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -68,6 +74,9 @@ export interface NoteEditDialogProps {
 
 const MODAL_INPUT_CLASS =
   'h-9 border-slate-200 bg-white px-2.5 hover:border-slate-300 focus-visible:border-slate-400';
+
+const KBD_CLASS =
+  'rounded border border-slate-300 bg-white px-1.5 py-px font-mono text-[10px] text-slate-600 shadow-[0_1px_0_rgb(0_0_0/0.06)]';
 
 const CALC_KEYS = [
   ['7', '8', '9', '÷'],
@@ -273,61 +282,80 @@ export function NoteEditDialog({
     }
   };
 
+  const diffLabel =
+    diffCents === 0
+      ? 'Confere'
+      : diffCents < 0
+        ? `Faltam R$ ${formatMoneyDisplay(Math.abs(diffCents))}`
+        : `Excede R$ ${formatMoneyDisplay(diffCents)}`;
+  const totalsMatch = noteTotalCents === undefined || diffCents === 0;
+  const hasQuickActions = showSplitDeps || showSplitAll || showRemainderToTitular;
+
   return (
     <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
       <DialogContent
         ref={contentRef}
-        className="flex max-h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden p-0"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="flex max-h-[92vh] max-w-5xl flex-col gap-0 overflow-hidden p-0"
       >
-        {/* Minimal header with status, filter position, nav arrows & calculator toggle */}
-        <DialogHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b border-slate-200 px-5 py-3.5 pr-12">
-          <div className="flex flex-wrap items-center gap-2.5">
+        {/* Header: identidade da nota, status, posição na lista e navegação */}
+        <DialogHeader className="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 space-y-0 border-b border-slate-200 px-5 py-3 pr-12">
+          <div className="flex min-w-0 items-center gap-3">
             <span
               aria-hidden="true"
               className={cn(
-                'h-2.5 w-2.5 shrink-0 rounded-full',
-                needsReview ? 'bg-amber-500' : 'bg-emerald-500',
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                needsReview ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700',
               )}
-            />
-            <DialogTitle className="text-base font-semibold text-slate-900">
-              Nota {head.nota || '—'}
-              {head.numeroCompleto && head.numeroCompleto !== head.nota ? (
-                <span className="ml-1.5 font-mono text-xs font-normal text-slate-500">
-                  ({head.numeroCompleto})
-                </span>
-              ) : null}
-            </DialogTitle>
+            >
+              {needsReview ? <AlertTriangle className="h-4.5 w-4.5" /> : <CheckCircle2 className="h-4.5 w-4.5" />}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="text-lg leading-tight font-semibold text-slate-900">
+                  Nota {head.nota || '—'}
+                </DialogTitle>
+                <Badge variant={needsReview ? 'warning' : 'success'}>
+                  {needsReview
+                    ? `Revisar · ${allFlags.length} ${allFlags.length === 1 ? 'pendência' : 'pendências'}`
+                    : 'OK'}
+                </Badge>
+              </div>
+              <p
+                className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-xs text-slate-500"
+                title={head.arquivo || undefined}
+              >
+                {head.numeroCompleto && head.numeroCompleto !== head.nota && (
+                  <span className="font-mono tabular-nums">Nº {head.numeroCompleto}</span>
+                )}
+                {head.numeroCompleto && head.numeroCompleto !== head.nota && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{head.arquivo || 'Linha manual'}</span>
+              </p>
+            </div>
             <DialogDescription className="sr-only">
               Edição conjunta e conferência de auditoria da nota fiscal para DMED.
             </DialogDescription>
-
-            <Badge variant={needsReview ? 'warning' : 'success'}>
-              {needsReview ? `Revisar (${allFlags.length})` : 'OK'}
-            </Badge>
-
-            {totalCount > 0 && (
-              <span className="font-mono text-xs tabular-nums text-slate-500">
-                {currentIndex + 1} / {totalCount}
-                {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
-              </span>
-            )}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <Button
               type="button"
               variant={calcOpen ? 'default' : 'outline'}
               size="sm"
               aria-label="Calculadora"
               aria-pressed={calcOpen}
+              title="Calculadora rápida"
               onClick={() => setCalcOpen((prev) => !prev)}
-              className="h-7 gap-1.5 px-2.5 text-xs"
+              className="h-8 gap-1.5 px-2.5 text-xs"
             >
               <Calculator className="h-3.5 w-3.5" />
-              Calculadora
+              <span className="hidden sm:inline">Calculadora</span>
             </Button>
 
-            <div className="ml-1 flex items-center rounded-md border border-slate-200 bg-white">
+            <div className="flex items-center rounded-md border border-slate-200 bg-white">
               <Button
                 type="button"
                 variant="ghost"
@@ -336,10 +364,19 @@ export function NoteEditDialog({
                 title="Nota anterior (↑)"
                 disabled={!canPrev}
                 onClick={() => onNavigate(-1)}
-                className="h-7 w-7 rounded-none rounded-l-md"
+                className="h-8 w-8 rounded-none rounded-l-md"
               >
                 <ChevronUp className="h-4 w-4" />
               </Button>
+              {totalCount > 0 && (
+                <span
+                  className="border-x border-slate-200 px-2.5 text-xs whitespace-nowrap text-slate-600 tabular-nums"
+                  aria-live="polite"
+                >
+                  {currentIndex + 1} de {totalCount}
+                  {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
+                </span>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -348,7 +385,7 @@ export function NoteEditDialog({
                 title="Próxima nota (↓)"
                 disabled={!canNext}
                 onClick={() => onNavigate(1)}
-                className="h-7 w-7 rounded-none rounded-r-md border-l border-slate-200"
+                className="h-8 w-8 rounded-none rounded-r-md"
               >
                 <ChevronDown className="h-4 w-4" />
               </Button>
@@ -356,28 +393,104 @@ export function NoteEditDialog({
           </div>
         </DialogHeader>
 
-        {/* Body: Left = editing + quick tools, Right = calculator + original discrimination & audit */}
+        {/* Corpo: esquerda = edição; direita = fonte (discriminação original) */}
         <div
           key={noteKey}
-          className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.95fr)]"
+          className="grid flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
         >
-          {/* Left column: Note fields & rows */}
-          <div className="space-y-4">
-            {/* Shared note / titular identity */}
-            <div className="space-y-2.5 rounded-lg border border-slate-200 p-3.5">
-              <p className="text-xs font-medium text-slate-500">Dados da nota e titular</p>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-                <div className="space-y-1 sm:col-span-3">
-                  <Label className="text-xs text-slate-600">Nota</Label>
-                  <RequiredTextCellInput
-                    ariaLabel={DMED_FIELD_LABELS.nota}
-                    value={head.nota}
-                    onCommit={(val) => onUpdateSharedField('nota', val)}
-                    className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
-                  />
+          {/* Fonte: no mobile aparece primeiro, pois é a referência para a edição */}
+          <aside className="order-first space-y-3 border-b border-slate-200 bg-slate-50/70 p-5 lg:order-last lg:border-b-0 lg:border-l">
+            {calcOpen && <QuickCalculator />}
+
+            <div className="space-y-3 lg:sticky lg:top-0">
+              <section aria-labelledby="disc-title">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 id="disc-title" className="text-sm font-semibold text-slate-900">
+                      Discriminação original
+                    </h3>
+                    <p className="text-[11px] text-slate-500">Texto da NFS-e, use como referência</p>
+                  </div>
+                  {head.discriminacao && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyDisc}
+                      className="h-7 bg-white px-2.5 text-xs"
+                    >
+                      {copiedDisc ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedDisc ? 'Copiado' : 'Copiar'}
+                    </Button>
+                  )}
                 </div>
-                <div className="space-y-1 sm:col-span-4">
-                  <Label className="text-xs text-slate-600">CPF Titular</Label>
+                <pre
+                  className={cn(
+                    'max-h-[45vh] overflow-y-auto rounded-lg border border-l-4 border-slate-200 border-l-sky-400 bg-white p-3.5 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-slate-900 shadow-sm select-text',
+                    !head.discriminacao && 'border-l-slate-300 text-slate-400 italic',
+                  )}
+                >
+                  {head.discriminacao || 'Sem discriminação nesta nota.'}
+                </pre>
+              </section>
+
+              {/* Pendências logo abaixo da fonte, para conferir lado a lado */}
+              {(allFlags.length > 0 || allInvalidCpfs.length > 0) && (
+                <section
+                  aria-label="Pontos para revisar"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950"
+                >
+                  <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                    Pontos para revisar
+                  </p>
+                  <ul className="space-y-1.5">
+                    {allFlags.map((flag) => {
+                      const info = FLAG_DETAILS[flag];
+                      return (
+                        <li key={flag} className="flex gap-2">
+                          <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                          <span>
+                            <span className="font-semibold">{info.label}: </span>
+                            {info.description}
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {allInvalidCpfs.length > 0 && (
+                      <li className="flex gap-2 text-red-800">
+                        <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
+                        <span>
+                          <span className="font-semibold">CPFs inválidos: </span>
+                          <span className="font-mono">{allInvalidCpfs.join(', ')}</span>
+                        </span>
+                      </li>
+                    )}
+                  </ul>
+                </section>
+              )}
+            </div>
+          </aside>
+
+          <div className="space-y-5 p-5">
+            {/* Titular */}
+            <section aria-labelledby="titular-title" className="space-y-3">
+              <h3 id="titular-title" className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <User className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                Titular e nota
+              </h3>
+              <div className="space-y-1">
+                <Label className="text-xs text-slate-600">Nome do titular</Label>
+                <RequiredTextCellInput
+                  ariaLabel={DMED_FIELD_LABELS.nome_titular}
+                  value={head.nomeTitular}
+                  onCommit={(val) => onUpdateSharedField('nomeTitular', val)}
+                  className={MODAL_INPUT_CLASS}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-600">CPF do titular</Label>
                   <RequiredTextCellInput
                     ariaLabel={DMED_FIELD_LABELS.cpf_titular}
                     value={head.cpfTitular}
@@ -385,126 +498,132 @@ export function NoteEditDialog({
                     className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
                   />
                 </div>
-                <div className="space-y-1 sm:col-span-5">
-                  <Label className="text-xs text-slate-600">Nome Titular</Label>
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-600">Número da nota</Label>
                   <RequiredTextCellInput
-                    ariaLabel={DMED_FIELD_LABELS.nome_titular}
-                    value={head.nomeTitular}
-                    onCommit={(val) => onUpdateSharedField('nomeTitular', val)}
-                    className={MODAL_INPUT_CLASS}
+                    ariaLabel={DMED_FIELD_LABELS.nota}
+                    value={head.nota}
+                    onCommit={(val) => onUpdateSharedField('nota', val)}
+                    className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
                   />
                 </div>
               </div>
-            </div>
+            </section>
 
-            {/* Totals bar & quick allocation actions */}
-            <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-3">
-                  {noteTotalCents !== undefined && (
-                    <span className="text-slate-600">
-                      Total nota:{' '}
-                      <strong className="font-mono tabular-nums text-slate-900">
-                        R$ {formatMoneyDisplay(noteTotalCents)}
-                      </strong>
-                    </span>
-                  )}
-                  <span className="text-slate-600">
-                    Soma lançada:{' '}
-                    <strong className="font-mono tabular-nums text-slate-900">
+            {/* Valores: conferência + distribuição entre titular e dependentes */}
+            <section aria-labelledby="valores-title" className="space-y-3 border-t border-slate-100 pt-5">
+              <h3 id="valores-title" className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <Wallet className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                Distribuição do valor
+              </h3>
+
+              <div
+                className={cn(
+                  'rounded-lg border p-3',
+                  totalsMatch ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-300 bg-amber-50',
+                )}
+              >
+                <dl className="grid grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <dt className="text-slate-500">Total da nota</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                      {noteTotalCents !== undefined ? `R$ ${formatMoneyDisplay(noteTotalCents)}` : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Lançado</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
                       R$ {formatMoneyDisplay(allocatedCents)}
-                    </strong>
-                  </span>
-                </div>
+                    </dd>
+                  </div>
+                  <div className="text-right">
+                    <dt className="text-slate-500">Conferência</dt>
+                    <dd
+                      className={cn(
+                        'mt-0.5 inline-flex items-center gap-1 text-sm font-semibold',
+                        totalsMatch ? 'text-emerald-700' : 'text-amber-800',
+                      )}
+                    >
+                      {noteTotalCents === undefined ? (
+                        <span className="text-slate-400">Sem total</span>
+                      ) : (
+                        <>
+                          {diffCents === 0 ? (
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                          )}
+                          {diffLabel}
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
 
-                {noteTotalCents !== undefined && (
-                  <Badge variant={diffCents === 0 ? 'success' : 'warning'}>
-                    {diffCents === 0
-                      ? 'Confere'
-                      : `Dif.: ${diffCents > 0 ? '+' : '-'}R$ ${formatMoneyDisplay(Math.abs(diffCents))}`}
-                  </Badge>
+                {hasQuickActions && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-black/5 pt-2.5">
+                    <span className="mr-1 text-[11px] font-medium text-slate-500">Ajuste rápido:</span>
+                    {showRemainderToTitular && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onAllocateRemainderToTitular}
+                        className="h-7 bg-white px-2.5 text-xs"
+                      >
+                        Restante p/ titular (R$ {formatMoneyDisplay(remainderForTitular)})
+                      </Button>
+                    )}
+                    {showSplitDeps && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={baseTotalForSplit <= 0}
+                        onClick={onSplitAmongDependents}
+                        className="h-7 bg-white px-2.5 text-xs"
+                      >
+                        <Divide className="h-3.5 w-3.5" />
+                        Dividir p/ dependentes
+                      </Button>
+                    )}
+                    {showSplitAll && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={baseTotalForSplit <= 0}
+                        onClick={onSplitAmongAll}
+                        className="h-7 bg-white px-2.5 text-xs"
+                      >
+                        <Divide className="h-3.5 w-3.5" />
+                        Dividir p/ todos
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
 
-              {(showSplitDeps || showSplitAll || showRemainderToTitular) && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  {showSplitDeps && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={baseTotalForSplit <= 0}
-                      onClick={onSplitAmongDependents}
-                      className="h-7 bg-white px-2.5 text-xs"
-                    >
-                      <Divide className="h-3.5 w-3.5" />
-                      Dividir p/ dependentes
-                    </Button>
-                  )}
-                  {showSplitAll && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={baseTotalForSplit <= 0}
-                      onClick={onSplitAmongAll}
-                      className="h-7 bg-white px-2.5 text-xs"
-                    >
-                      <Divide className="h-3.5 w-3.5" />
-                      Dividir p/ todos
-                    </Button>
-                  )}
-                  {showRemainderToTitular && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={onAllocateRemainderToTitular}
-                      className="h-7 bg-white px-2.5 text-xs"
-                    >
-                      Restante p/ titular (R$ {formatMoneyDisplay(remainderForTitular)})
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Titular service value row */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-600">Valor do Titular</span>
-                {!titularRow && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onAddTitularRow}
-                    className="h-7 px-2 text-xs"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Valor titular
-                  </Button>
-                )}
-              </div>
-
-              {titularRow && (
-                <div className="flex items-center gap-2 rounded-lg border border-slate-200 p-2.5">
-                  <span className="flex-1 text-xs text-slate-600">
-                    Serviço prestado ao titular
-                  </span>
-                  <div className="w-36">
+              {/* Linha do titular */}
+              {titularRow ? (
+                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-medium text-slate-900">Titular</p>
+                    <p className="truncate text-[11px] text-slate-500" title={head.nomeTitular}>
+                      Serviço prestado a {head.nomeTitular || 'titular'}
+                    </p>
+                  </div>
+                  <div className="w-36 shrink-0">
                     <MoneyCellInput
                       key={`${titularRow.id}:valorTitular`}
                       ariaLabel={DMED_FIELD_LABELS.valor_titular}
                       placeholder="0,00"
                       valueCents={titularRow.valorTitularCents}
-                      onCommit={(cents) =>
-                        onUpdateRowField(titularRow.id, 'valorTitularCents', cents)
-                      }
+                      onCommit={(cents) => onUpdateRowField(titularRow.id, 'valorTitularCents', cents)}
                       className={MODAL_INPUT_CLASS}
                     />
                   </div>
-                  {dependentRows.length > 0 && (
+                  {dependentRows.length > 0 ? (
                     <Button
                       type="button"
                       variant="ghost"
@@ -512,178 +631,121 @@ export function NoteEditDialog({
                       aria-label="Remover valor titular"
                       title="Remover linha do titular"
                       onClick={() => onDeleteRow(titularRow.id)}
-                      className="h-8 w-8 text-slate-400 hover:text-red-600"
+                      className="h-8 w-8 shrink-0 text-slate-400 hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
-                  )}
+                  ) : null}
                 </div>
-              )}
-            </div>
-
-            {/* Dependents section */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-600">
-                  Dependentes ({dependentRows.length})
-                </span>
-                <Button
+              ) : (
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onAddDependent}
-                  className="h-7 px-2 text-xs"
+                  onClick={onAddTitularRow}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  + Dependente
-                </Button>
-              </div>
-
-              {dependentRows.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-500">
-                  Nenhum dependente nesta nota.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {dependentRows.map((dep, idx) => (
-                    <div
-                      key={dep.id}
-                      className="space-y-2 rounded-lg border border-slate-200 p-3"
-                    >
-                      <div className="flex items-end gap-2">
-                        <div className="flex-1 space-y-1">
-                          <Label className="text-[11px] text-slate-500">
-                            Dependente {idx + 1} · Nome
-                          </Label>
-                          <OptionalTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.nome_dependente}
-                            placeholder="Nome completo"
-                            value={dep.nomeDependente}
-                            onCommit={(val) => onUpdateRowField(dep.id, 'nomeDependente', val)}
-                            className={MODAL_INPUT_CLASS}
-                          />
-                        </div>
-                        <div className="w-32 space-y-1">
-                          <Label className="text-[11px] text-slate-500">Valor (R$)</Label>
-                          <MoneyCellInput
-                            key={`${dep.id}:valorDep`}
-                            ariaLabel={DMED_FIELD_LABELS.valor_dependente}
-                            placeholder="0,00"
-                            valueCents={dep.valorDependenteCents}
-                            onCommit={(cents) =>
-                              onUpdateRowField(dep.id, 'valorDependenteCents', cents)
-                            }
-                            className={MODAL_INPUT_CLASS}
-                          />
-                        </div>
-                        {noteRows.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Remover dependente"
-                            title="Remover dependente"
-                            onClick={() => onDeleteRow(dep.id)}
-                            className="h-9 w-8 shrink-0 text-slate-400 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">CPF</Label>
-                          <OptionalTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.cpf_dependente}
-                            placeholder="000.000.000-00"
-                            value={dep.cpfDependente}
-                            onCommit={(val) => onUpdateRowField(dep.id, 'cpfDependente', val)}
-                            className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-500">Nascimento</Label>
-                          <OptionalTextCellInput
-                            ariaLabel={DMED_FIELD_LABELS.nasc_dependente}
-                            placeholder="DD/MM/AAAA"
-                            value={dep.nascDependente}
-                            onCommit={(val) => onUpdateRowField(dep.id, 'nascDependente', val)}
-                            className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                  Valor titular
+                </button>
               )}
-            </div>
-          </div>
 
-          {/* Right column: Calculator (optional) + Original Discrimination + Audit details */}
-          <div className="space-y-3.5">
-            {calcOpen && <QuickCalculator />}
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-700">Discriminação original</p>
-                {head.discriminacao && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleCopyDisc}
-                    className="h-6 px-2 text-[11px] text-slate-500"
-                  >
-                    {copiedDisc ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                    {copiedDisc ? 'Copiado' : 'Copiar'}
-                  </Button>
-                )}
-              </div>
-              <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap select-text rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-800">
-                {head.discriminacao || '(sem discriminação)'}
-              </pre>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <p className="truncate text-slate-500">
-                Arquivo: <span className="text-slate-700">{head.arquivo || 'Linha manual'}</span>
-              </p>
-
-              {allFlags.length > 0 && (
-                <ul className="space-y-1.5">
-                  {allFlags.map((flag) => {
-                    const info = FLAG_DETAILS[flag];
-                    return (
-                      <li
-                        key={flag}
-                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-slate-700"
+              {/* Dependentes */}
+              {dependentRows.map((dep, idx) => (
+                <div key={dep.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-slate-900">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600">
+                        {idx + 1}
+                      </span>
+                      Dependente
+                    </p>
+                    {noteRows.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Remover dependente"
+                        title="Remover dependente"
+                        onClick={() => onDeleteRow(dep.id)}
+                        className="h-7 w-7 text-slate-400 hover:bg-red-50 hover:text-red-600"
                       >
-                        <span className="font-medium text-slate-900">{info.label}: </span>
-                        <span>{info.description}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {allInvalidCpfs.length > 0 && (
-                <div className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-red-900">
-                  <span className="font-medium">CPFs inválidos: </span>
-                  <span className="font-mono">{allInvalidCpfs.join(', ')}</span>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8.5rem]">
+                    <div className="col-span-2 space-y-1 sm:col-span-3">
+                      <Label className="text-[11px] text-slate-500">Nome</Label>
+                      <OptionalTextCellInput
+                        ariaLabel={DMED_FIELD_LABELS.nome_dependente}
+                        placeholder="Nome completo"
+                        value={dep.nomeDependente}
+                        onCommit={(val) => onUpdateRowField(dep.id, 'nomeDependente', val)}
+                        className={MODAL_INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-slate-500">CPF</Label>
+                      <OptionalTextCellInput
+                        ariaLabel={DMED_FIELD_LABELS.cpf_dependente}
+                        placeholder="000.000.000-00"
+                        value={dep.cpfDependente}
+                        onCommit={(val) => onUpdateRowField(dep.id, 'cpfDependente', val)}
+                        className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-slate-500">Nascimento</Label>
+                      <OptionalTextCellInput
+                        ariaLabel={DMED_FIELD_LABELS.nasc_dependente}
+                        placeholder="DD/MM/AAAA"
+                        value={dep.nascDependente}
+                        onCommit={(val) => onUpdateRowField(dep.id, 'nascDependente', val)}
+                        className={cn(MODAL_INPUT_CLASS, MONO_CELL_CLASS)}
+                      />
+                    </div>
+                    <div className="col-span-2 space-y-1 sm:col-span-1">
+                      <Label className="text-[11px] text-slate-500">Valor (R$)</Label>
+                      <MoneyCellInput
+                        key={`${dep.id}:valorDep`}
+                        ariaLabel={DMED_FIELD_LABELS.valor_dependente}
+                        placeholder="0,00"
+                        valueCents={dep.valorDependenteCents}
+                        onCommit={(cents) => onUpdateRowField(dep.id, 'valorDependenteCents', cents)}
+                        className={MODAL_INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={onAddDependent}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Adicionar dependente
+              </button>
+            </section>
           </div>
         </div>
 
-        {/* Minimal footer */}
+        {/* Rodapé: atalhos + status de salvamento */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-2.5 text-[11px] text-slate-500">
-          <span>↑ ↓ navegar entre notas · Esc fechar</span>
-          <span>Alterações salvas automaticamente</span>
+          <span className="hidden items-center gap-1.5 sm:flex">
+            <kbd className={KBD_CLASS}>↑</kbd>
+            <kbd className={KBD_CLASS}>↓</kbd>
+            navegar entre notas
+            <span className="mx-1 text-slate-300">|</span>
+            <kbd className={KBD_CLASS}>Esc</kbd>
+            fechar
+          </span>
+          <span className="flex items-center gap-1 text-emerald-700">
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            Alterações salvas automaticamente
+          </span>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
-
