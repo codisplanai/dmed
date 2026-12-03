@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { FileSpreadsheet, Trash2, UploadCloud } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -229,34 +229,42 @@ interface PendingTemplateUpload {
 export type TemplatesPageProps = {
   userId: string;
   companies?: CompanyOption[];
-  onTemplatesChanged?: () => void | Promise<void>;
+  /** Lista que o app já tem em memória: aparece na hora, sem "Carregando...". */
+  initialTemplates?: TemplateOption[];
+  /** Recebe a lista recém-carregada, para o app não precisar buscar de novo. */
+  onTemplatesChanged?: (templates?: TemplateOption[]) => void | Promise<void>;
 };
 
 export function TemplatesPage({
   userId,
   companies = [],
+  initialTemplates,
   onTemplatesChanged,
 }: TemplatesPageProps) {
-  const [templates, setTemplates] = useState<TemplateOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [templates, setTemplates] = useState<TemplateOption[]>(initialTemplates ?? []);
+  const [loading, setLoading] = useState(!initialTemplates);
+  const hasInitialListRef = useRef(Boolean(initialTemplates));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTemplateUpload | null>(null);
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
+  const loadList = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true);
     setError(null);
     try {
       const items = await listTemplates();
       setTemplates(items);
+      return items;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar modelos.');
+      return undefined;
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // Com a lista do app já na tela, só confere se há novidades, sem piscar
   useEffect(() => {
-    void loadList();
+    void loadList({ silent: hasInitialListRef.current });
   }, [loadList]);
 
   // O próximo passo provável é enviar um modelo: deixa o leitor de planilha pronto
@@ -321,8 +329,8 @@ export function TemplatesPage({
       mappings: payload.mappings,
     });
     setPending(null);
-    await loadList();
-    await onTemplatesChanged?.();
+    const items = await loadList();
+    await onTemplatesChanged?.(items);
   };
 
   const handleDelete = async (template: TemplateOption) => {
@@ -332,8 +340,8 @@ export function TemplatesPage({
     setError(null);
     try {
       await deleteTemplate(template.id, template.storagePath);
-      await loadList();
-      await onTemplatesChanged?.();
+      const items = await loadList();
+      await onTemplatesChanged?.(items);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao excluir modelo.');
     }

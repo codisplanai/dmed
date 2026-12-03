@@ -3,12 +3,13 @@ import type { User } from '@supabase/supabase-js';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { Card, CardContent } from '@/components/ui/card';
-import type { CompanyOption, TemplateOption } from '@/engine/types';
+import type { TemplateOption } from '@/engine/types';
 import { AuthGate } from '@/features/auth/AuthGate';
 import {
   listCompanies,
   recordProcessingBatch,
   updateCompanyDmedDeclarante,
+  type CompanyRecord,
 } from '@/features/companies/companiesApi';
 import { listTemplates, downloadTemplateBuffer } from '@/features/templates/templatesApi';
 import {
@@ -46,8 +47,10 @@ export function App() {
   const configured = isSupabaseConfigured();
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(configured);
-  const [companies, setCompanies] = useState<CompanyOption[]>([]);
+  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
+  // As telas de cadastro usam o catálogo já carregado para abrir sem "Carregando..."
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const catalogSeqRef = useRef(0);
 
   const refreshCatalog = useCallback(async () => {
@@ -67,10 +70,44 @@ export function App() {
       }
       setCompanies(nextCompanies);
       setTemplates(nextTemplates);
+      setCatalogLoaded(true);
     } catch {
       // Keep "/" offline-resilient if cloud catalog cannot be fetched
     }
   }, []);
+
+  // Empresas mudaram: a tela já mandou a lista nova; só os modelos precisam ser
+  // relidos (excluir uma empresa apaga os modelos dela).
+  const handleCompaniesChanged = useCallback(
+    async (nextCompanies?: CompanyRecord[]) => {
+      if (!nextCompanies) {
+        await refreshCatalog();
+        return;
+      }
+      const seq = ++catalogSeqRef.current;
+      setCompanies(nextCompanies);
+      try {
+        const nextTemplates = await listTemplates();
+        if (seq === catalogSeqRef.current) setTemplates(nextTemplates);
+      } catch {
+        // Mantém a lista anterior se a nuvem não responder
+      }
+    },
+    [refreshCatalog],
+  );
+
+  // Modelos mudaram: a tela já mandou a lista nova, nada a buscar de novo
+  const handleTemplatesChanged = useCallback(
+    async (nextTemplates?: TemplateOption[]) => {
+      if (!nextTemplates) {
+        await refreshCatalog();
+        return;
+      }
+      catalogSeqRef.current += 1;
+      setTemplates(nextTemplates);
+    },
+    [refreshCatalog],
+  );
 
   useEffect(() => {
     if (!supabase) {
@@ -106,6 +143,7 @@ export function App() {
         activeUserId = null;
         setCompanies([]);
         setTemplates([]);
+        setCatalogLoaded(false);
         return;
       }
 
@@ -209,7 +247,10 @@ export function App() {
                 path="/empresas"
                 element={
                   <AuthGate showSessionBar={false} externalAuth={{ user, loading: authLoading }}>
-                    <CompaniesPage onCompaniesChanged={refreshCatalog} />
+                    <CompaniesPage
+                      initialCompanies={catalogLoaded ? companies : undefined}
+                      onCompaniesChanged={handleCompaniesChanged}
+                    />
                   </AuthGate>
                 }
               />
@@ -221,7 +262,8 @@ export function App() {
                       <TemplatesPage
                         userId={authedUser.id}
                         companies={companies}
-                        onTemplatesChanged={refreshCatalog}
+                        initialTemplates={catalogLoaded ? templates : undefined}
+                        onTemplatesChanged={handleTemplatesChanged}
                       />
                     )}
                   </AuthGate>
