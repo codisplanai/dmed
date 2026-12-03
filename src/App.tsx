@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
-import { Card, CardContent } from '@/components/ui/card';
+import { LoadingState } from '@/components/StateViews';
 import type { TemplateOption } from '@/engine/types';
 import { AuthGate } from '@/features/auth/AuthGate';
 import {
@@ -37,9 +37,7 @@ function PageFallback() {
   }, []);
   if (!visible) return null;
   return (
-    <Card className="mx-auto max-w-md">
-      <CardContent className="py-8 text-center text-sm text-slate-500">Carregando...</CardContent>
-    </Card>
+    <LoadingState label="Carregando..." className="py-16" />
   );
 }
 
@@ -193,11 +191,7 @@ export function App() {
         onSignOut={user ? () => void handleSignOut() : undefined}
       >
         {configured && authLoading ? (
-          <Card className="mx-auto max-w-md">
-            <CardContent className="py-8 text-center text-sm text-slate-500">
-              Verificando sessão...
-            </CardContent>
-          </Card>
+          <LoadingState label="Verificando sessão..." className="py-16" />
         ) : requiresAuth ? (
           <Routes>
             <Route

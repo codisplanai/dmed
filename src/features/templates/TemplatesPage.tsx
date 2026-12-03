@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { FileSpreadsheet, Trash2, UploadCloud } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
+import { PageHeader } from '@/components/PageHeader';
+import { EmptyState, ListSkeleton } from '@/components/StateViews';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -245,6 +248,7 @@ export function TemplatesPage({
   const hasInitialListRef = useRef(Boolean(initialTemplates));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingTemplateUpload | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const loadList = useCallback(async (options?: { silent?: boolean }) => {
     if (!options?.silent) setLoading(true);
@@ -333,9 +337,13 @@ export function TemplatesPage({
   };
 
   const handleDelete = async (template: TemplateOption) => {
-    if (!window.confirm(`Excluir o modelo "${template.name}"?`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: 'Excluir modelo?',
+      description: `O modelo "${template.name}" e o arquivo dele saem da sua conta. Não dá para desfazer.`,
+      confirmLabel: 'Excluir modelo',
+      destructive: true,
+    });
+    if (!ok) return;
     setError(null);
     try {
       await deleteTemplate(template.id, template.storagePath);
@@ -351,7 +359,12 @@ export function TemplatesPage({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        eyebrow="Cadastros"
+        title="Modelos de planilha"
+        description="Ensine ao DmedCheck em quais colunas da sua planilha vão CPF, nome e valores. O arquivo é lido no navegador."
+      />
       <Card>
         <CardHeader>
           <CardTitle>Novo modelo de planilha</CardTitle>
@@ -369,7 +382,7 @@ export function TemplatesPage({
           <div>
             <label
               htmlFor="template-upload-input"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-50"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 hover:bg-slate-50 focus-within:ring-3 focus-within:ring-slate-900/15 pointer-coarse:py-3"
             >
               <UploadCloud className="h-4 w-4 text-slate-500" />
               <span>Selecionar arquivo .xlsx ou .csv</span>
@@ -384,7 +397,7 @@ export function TemplatesPage({
           </div>
 
           {pending && (
-            <div className="space-y-4 rounded-lg border border-slate-200 p-4">
+            <div className="animate-rise-in space-y-4 rounded-lg border border-slate-200 bg-slate-50/50 p-4">
               <div className="flex flex-wrap items-end gap-4">
                 <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
                   <FileSpreadsheet className="h-4 w-4 text-slate-500" />
@@ -448,21 +461,23 @@ export function TemplatesPage({
         </CardHeader>
         <CardContent>
           {loading ? (
-            <p className="py-6 text-center text-sm text-slate-500">Carregando modelos...</p>
+            <ListSkeleton label="Carregando modelos..." />
           ) : templates.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
-              Nenhum modelo salvo encontrado. Envie uma planilha acima para criar seu primeiro modelo.
-            </p>
+            <EmptyState
+              icon={FileSpreadsheet}
+              title="Nenhum modelo salvo"
+              description="Envie uma planilha no quadro acima para criar o primeiro. Sem modelo, o DmedCheck usa o padrão embutido."
+            />
           ) : (
             <div className="space-y-3">
               {templates.map((template) => (
                 <div
                   key={template.id}
-                  className="flex flex-wrap items-start justify-between gap-4 rounded-lg border border-slate-200 p-4"
+                  className="flex items-start justify-between gap-4 rounded-lg border border-slate-200 p-4 transition-colors hover:border-slate-300"
                 >
-                  <div className="space-y-2">
+                  <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-slate-900">{template.name}</span>
+                      <span className="font-medium break-words text-slate-900">{template.name}</span>
                       <Badge variant="outline">{template.fileType.toUpperCase()}</Badge>
                       {template.isGlobal && <Badge variant="secondary">Global</Badge>}
                       {template.companyId && (
@@ -491,6 +506,7 @@ export function TemplatesPage({
                       variant="ghost"
                       size="icon"
                       aria-label={`Excluir modelo ${template.name}`}
+                      className="shrink-0"
                       onClick={() => handleDelete(template)}
                     >
                       <Trash2 className="h-4 w-4 text-red-600" />
@@ -502,6 +518,7 @@ export function TemplatesPage({
           )}
         </CardContent>
       </Card>
+      {confirmDialog}
     </div>
   );
 }

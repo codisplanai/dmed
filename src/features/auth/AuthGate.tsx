@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { LogOut } from 'lucide-react';
+import { Loader2, LogOut, ShieldCheck } from 'lucide-react';
+import { Logo } from '@/components/Logo';
+import { LoadingState } from '@/components/StateViews';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -97,11 +99,7 @@ export function AuthGate({
 
   if (loading) {
     return (
-      <Card>
-        <CardContent className="py-8 text-center text-sm text-slate-500">
-          Verificando sessão...
-        </CardContent>
-      </Card>
+      <LoadingState label="Verificando sessão..." className="py-16" />
     );
   }
 
@@ -156,104 +154,115 @@ export function AuthGate({
 
   if (!user) {
     return (
-      <Card className="mx-auto max-w-md">
-        <CardHeader>
-          <CardTitle>
-            {mode === 'signin' ? (title ?? 'Entrar na conta') : 'Criar conta'}
-          </CardTitle>
-          <CardDescription>
-            {description ??
-              'Acesse sua conta para gerenciar empresas e modelos de planilha salvos.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div role="tablist" aria-label="Modo de acesso" className="flex rounded-md border border-slate-200 p-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signin'}
-              onClick={() => {
-                setMode('signin');
-                setError(null);
-                setInfo(null);
-              }}
-              className={`flex-1 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
-                mode === 'signin' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signup'}
-              onClick={() => {
-                setMode('signup');
-                setError(null);
-                setInfo(null);
-              }}
-              className={`flex-1 rounded px-3 py-1.5 text-sm font-medium transition-colors ${
-                mode === 'signup' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Criar conta
-            </button>
-          </div>
-
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          {info && (
-            <Alert>
-              <AlertDescription>{info}</AlertDescription>
-            </Alert>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="auth-email">E-mail</Label>
-              <Input
-                id="auth-email"
-                type="email"
-                required
-                maxLength={MAX_EMAIL_LENGTH}
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@empresa.com.br"
-              />
+      <div className="mx-auto flex max-w-md flex-col gap-6 pt-2 sm:pt-8">
+        <div className="space-y-2 text-center">
+          <Logo size="lg" />
+          <p className="text-sm text-slate-500">Das NFS-e ao arquivo da Dmed, com conferência nota a nota.</p>
+        </div>
+        <Card className="shadow-sm">
+          <CardHeader>
+            <CardTitle>
+              {mode === 'signin' ? (title ?? 'Entrar na conta') : 'Criar conta'}
+            </CardTitle>
+            <CardDescription>
+              {description ??
+                'Acesse sua conta para gerenciar empresas e modelos de planilha salvos.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div role="tablist" aria-label="Modo de acesso" className="flex rounded-lg bg-slate-100 p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signin'}
+                onClick={() => {
+                  setMode('signin');
+                  setError(null);
+                  setInfo(null);
+                }}
+                className={`flex-1 cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-[color,background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/30 pointer-coarse:py-2.5 ${
+                  mode === 'signin' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Entrar
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signup'}
+                onClick={() => {
+                  setMode('signup');
+                  setError(null);
+                  setInfo(null);
+                }}
+                className={`flex-1 cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-[color,background-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/30 pointer-coarse:py-2.5 ${
+                  mode === 'signup' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Criar conta
+              </button>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="auth-password">Senha</Label>
-              <Input
-                id="auth-password"
-                type="password"
-                required
-                minLength={mode === 'signup' ? MIN_SIGNUP_PASSWORD_LENGTH : undefined}
-                maxLength={MAX_PASSWORD_LENGTH}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={
-                  mode === 'signup' ? `Mínimo ${MIN_SIGNUP_PASSWORD_LENGTH} caracteres` : undefined
-                }
-              />
-            </div>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
 
-            <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting
-                ? 'Aguarde...'
-                : mode === 'signin'
-                  ? 'Entrar'
-                  : 'Cadastrar'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+            {info && (
+              <Alert>
+                <AlertDescription>{info}</AlertDescription>
+              </Alert>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="auth-email">E-mail</Label>
+                <Input
+                  id="auth-email"
+                  type="email"
+                  required
+                  maxLength={MAX_EMAIL_LENGTH}
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nome@empresa.com.br"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="auth-password">Senha</Label>
+                <Input
+                  id="auth-password"
+                  type="password"
+                  required
+                  minLength={mode === 'signup' ? MIN_SIGNUP_PASSWORD_LENGTH : undefined}
+                  maxLength={MAX_PASSWORD_LENGTH}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={
+                    mode === 'signup' ? `Mínimo ${MIN_SIGNUP_PASSWORD_LENGTH} caracteres` : undefined
+                  }
+                />
+              </div>
+
+              <Button type="submit" className="w-full" disabled={submitting}>
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {submitting
+                  ? 'Aguarde...'
+                  : mode === 'signin'
+                    ? 'Entrar'
+                    : 'Cadastrar'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-500">
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          XMLs e planilhas são processados só no seu navegador.
+        </p>
+      </div>
     );
   }
 
