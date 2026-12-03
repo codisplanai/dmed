@@ -5,7 +5,11 @@ import { Layout } from '@/components/Layout';
 import { Card, CardContent } from '@/components/ui/card';
 import type { CompanyOption, TemplateOption } from '@/engine/types';
 import { AuthGate } from '@/features/auth/AuthGate';
-import { listCompanies, recordProcessingBatch } from '@/features/companies/companiesApi';
+import {
+  listCompanies,
+  recordProcessingBatch,
+  updateCompanyDmedDeclarante,
+} from '@/features/companies/companiesApi';
 import { CompaniesPage } from '@/features/companies/CompaniesPage';
 import { DmedTxtPage } from '@/features/dmedTxt/DmedTxtPage';
 import { listTemplates, downloadTemplateBuffer } from '@/features/templates/templatesApi';
@@ -153,7 +157,20 @@ export function App() {
             />
             <Route
               path="/gerar-dmed"
-              element={<DmedTxtPage companies={companies} templates={templates} />}
+              element={
+                <DmedTxtPage
+                  companies={companies}
+                  templates={templates}
+                  onSaveDeclarante={
+                    isCloudReady
+                      ? async (companyId, declarante) => {
+                          await updateCompanyDmedDeclarante(companyId, declarante);
+                          await refreshCatalog();
+                        }
+                      : undefined
+                  }
+                />
+              }
             />
             <Route
               path="/empresas"

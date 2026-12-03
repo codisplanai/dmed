@@ -230,3 +230,14 @@ describe('helpers', () => {
     expect(Array.from(encodeDmedTxt('A|\r\n'))).toEqual([65, 124, 13, 10]);
   });
 });
+
+describe('normalizeDmedDeclarante', () => {
+  it('guarda só dígitos nos campos numéricos e descarta vazios e lixo', async () => {
+    const { normalizeDmedDeclarante, sameDmedDeclarante } = await import('../declarante');
+    expect(
+      normalizeDmedDeclarante({ respoCpf: '123.456.789-09', respoTelefone: '(11) 3333-4444', respoNome: '  José  da Silva ', cnes: '', x: 1, respoDdd: 11 }),
+    ).toEqual({ respoCpf: '12345678909', respoTelefone: '1133334444', respoNome: 'José da Silva' });
+    expect(normalizeDmedDeclarante(null)).toEqual({});
+    expect(sameDmedDeclarante({ respoCpf: '123.456.789-09' }, { respoCpf: '12345678909', cnes: '' })).toBe(true);
+  });
+});

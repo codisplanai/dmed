@@ -44,7 +44,6 @@ describe('DmedTxtPage', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-    window.localStorage.clear();
   });
 
   it('confere a planilha corrigida e baixa o .txt', async () => {
@@ -78,9 +77,48 @@ describe('DmedTxtPage', () => {
         '',
       ].join('\r\n'),
     );
+  });
 
-    // Os dados do responsável ficam lembrados para a mesma empresa.
-    expect(window.localStorage.getItem('dmedcheck:declaracao:11222333000181')).toContain('José');
+  it('preenche com os dados da Dmed do cadastro e salva alterações de volta na empresa', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <DmedTxtPage
+        companies={[
+          {
+            ...company,
+            dmedDeclarante: {
+              cnes: '1234567',
+              cpfResponsavelCnpj: '12345678909',
+              respoCpf: '12345678909',
+              respoNome: 'José',
+              respoDdd: '11',
+              respoTelefone: '33334444',
+            },
+          },
+        ]}
+        templates={[]}
+        onSaveDeclarante={onSave}
+      />,
+    );
+    await user.selectOptions(screen.getByLabelText('Empresa'), 'c1');
+    expect(screen.getByLabelText(/^CNES/)).toHaveValue('1234567');
+    expect(screen.getByLabelText('Nome do responsável pelo preenchimento')).toHaveValue('José');
+    expect(screen.queryByRole('button', { name: /Salvar estes dados/ })).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Telefone'));
+    await user.type(screen.getByLabelText('Telefone'), '987654321');
+    await user.click(screen.getByRole('button', { name: 'Salvar estes dados no cadastro da empresa' }));
+
+    expect(onSave).toHaveBeenCalledWith('c1', {
+      cnes: '1234567',
+      cpfResponsavelCnpj: '12345678909',
+      respoCpf: '12345678909',
+      respoDdd: '11',
+      respoTelefone: '987654321',
+      respoNome: 'José',
+    });
+    expect(await screen.findByRole('button', { name: 'Salvo no cadastro da empresa' })).toBeDisabled();
   });
 
   it('mostra os erros da planilha e não oferece o download', async () => {

@@ -13,11 +13,13 @@ import { readCorrectedSheet } from '@/dmed/sheetReader';
 import { anoCalendarioSugerido, dmedTxtFilename, encodeDmedTxt, gerarDmedTxt } from '@/dmed/txt';
 import type { DeclaracaoInfo, DmedIssue, DmedTxtResult, SheetReadResult } from '@/dmed/types';
 import { assertSpreadsheetUpload } from '@/lib/fileGuards';
-import { loadDeclaracao, saveDeclaracao } from './declaracaoStorage';
+import { normalizeDmedDeclarante, sameDmedDeclarante, type DmedDeclarante } from '@/dmed/declarante';
 
 export type DmedTxtPageProps = {
   companies?: CompanyOption[];
   templates?: TemplateOption[];
+  /** Grava no cadastro da empresa os dados do declarante/responsável (só com sessão na nuvem). */
+  onSaveDeclarante?: (companyId: string, declarante: DmedDeclarante) => Promise<void>;
 };
 
 const SELECT_CLASS =
@@ -106,7 +108,21 @@ function issueLabel(issue: DmedIssue): string {
   return issue.mensagem;
 }
 
-export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps) {
+function declaranteFromForm(f: FormState): DmedDeclarante {
+  return normalizeDmedDeclarante({
+    cnes: f.cnes,
+    cpfResponsavelCnpj: f.cpfResponsavelCnpj,
+    respoCpf: f.respoCpf,
+    respoNome: f.respoNome,
+    respoDdd: f.respoDdd,
+    respoTelefone: f.respoTelefone,
+    respoRamal: f.respoRamal,
+    respoFax: f.respoFax,
+    respoEmail: f.respoEmail,
+  });
+}
+
+export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }: DmedTxtPageProps) {
   const [companyId, setCompanyId] = useState('');
   const [templateValue, setTemplateValue] = useState('__default__');
   const [file, setFile] = useState<{ name: string; buffer: ArrayBuffer } | null>(null);
@@ -115,6 +131,7 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
   const [sheet, setSheet] = useState<SheetReadResult | null>(null);
   const [result, setResult] = useState<DmedTxtResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saveState, setSaveState] = useState<{ status: 'idle' | 'saving' | 'saved' } | { status: 'error'; message: string }>({ status: 'idle' });
 
   const company = useMemo(() => companies.find((c) => c.id === companyId), [companies, companyId]);
 
@@ -128,10 +145,11 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
     [templates, templateValue],
   );
 
-  // Ao escolher a empresa: puxa CNPJ e razão social do cadastro, o modelo dela, e o que foi salvo neste navegador.
+  // Ao escolher a empresa: puxa do cadastro CNPJ, razão social, dados da Dmed e o modelo dela.
   useEffect(() => {
     if (!company) return;
-    const saved = loadDeclaracao(company.cnpj);
+    const saved = normalizeDmedDeclarante(company.dmedDeclarante);
+    setSaveState({ status: 'idle' });
     setForm((prev) => ({
       ...prev,
       cnes: '',
@@ -143,7 +161,7 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
       respoRamal: '',
       respoFax: '',
       respoEmail: '',
-      ...Object.fromEntries(Object.entries(saved ?? {}).filter(([, v]) => v !== undefined)),
+      ...saved,
       cnpj: formatCnpj(company.cnpj),
       nomeEmpresarial: company.razaoSocial,
     }));
@@ -160,6 +178,21 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setResult(null);
+    setSaveState({ status: 'idle' });
+  };
+
+  const declaranteChanged =
+    Boolean(company) && !sameDmedDeclarante(declaranteFromForm(form), company?.dmedDeclarante);
+
+  const handleSaveDeclarante = async () => {
+    if (!company || !onSaveDeclarante) return;
+    setSaveState({ status: 'saving' });
+    try {
+      await onSaveDeclarante(company.id, declaranteFromForm(form));
+      setSaveState({ status: 'saved' });
+    } catch (err) {
+      setSaveState({ status: 'error', message: err instanceof Error ? err.message : 'Falha ao salvar no cadastro.' });
+    }
   };
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -190,7 +223,6 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
       setSheet(read);
       const generated = gerarDmedTxt(read.entries, info, { totalPlanilhaCents: read.totalPlanilhaCents });
       setResult({ ...generated, issues: [...read.issues, ...generated.issues], txt: read.issues.some((i) => i.nivel === 'erro') ? undefined : generated.txt });
-      if (generated.txt) saveDeclaracao(info);
     } catch (err) {
       setResult(null);
       setFileError(err instanceof Error ? err.message : 'Falha ao ler a planilha.');
@@ -283,8 +315,7 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
         <CardHeader className="pb-4">
           <CardTitle className="text-base">Declaração</CardTitle>
           <CardDescription>
-            Dados que não estão na planilha. CNPJ e nome vêm do cadastro da empresa; o resto fica salvo neste navegador
-            para a próxima vez.
+            Dados que não estão na planilha. Ao escolher a empresa, vêm do cadastro dela (menu Empresas).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -345,7 +376,25 @@ export function DmedTxtPage({ companies = [], templates = [] }: DmedTxtPageProps
                 Baixar {dmedTxtFilename(toInfo(form))}
               </Button>
             )}
+            {company && onSaveDeclarante && (declaranteChanged || saveState.status === 'saved') && (
+              <Button
+                variant="ghost"
+                onClick={() => void handleSaveDeclarante()}
+                disabled={saveState.status === 'saving' || saveState.status === 'saved'}
+              >
+                {saveState.status === 'saving'
+                  ? 'Salvando...'
+                  : saveState.status === 'saved'
+                    ? 'Salvo no cadastro da empresa'
+                    : 'Salvar estes dados no cadastro da empresa'}
+              </Button>
+            )}
           </div>
+          {saveState.status === 'error' && (
+            <Alert variant="destructive">
+              <AlertDescription>{saveState.message}</AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 

@@ -1,4 +1,5 @@
 import { digitsOnly, isValidCnpj } from '@/engine/br';
+import { normalizeDmedDeclarante, type DmedDeclarante } from '@/dmed/declarante';
 import { normalizeParserSettings } from '@/engine/settings';
 import type { BatchStats, ParserSettings } from '@/engine/types';
 import { dataErrorMessage } from '@/lib/errors';
@@ -16,6 +17,7 @@ export type CompanyRecord = {
   uf?: string;
   padraoXml: PadraoXml;
   settings: ParserSettings;
+  dmedDeclarante: DmedDeclarante;
 };
 
 export type CompanyInput = {
@@ -27,6 +29,7 @@ export type CompanyInput = {
   uf?: string;
   padraoXml: PadraoXml;
   settings?: ParserSettings;
+  dmedDeclarante?: DmedDeclarante;
 };
 
 interface CompanyRow {
@@ -39,10 +42,11 @@ interface CompanyRow {
   uf: string | null;
   padrao_xml: PadraoXml;
   settings: unknown;
+  dmed_declarante?: unknown;
 }
 
 const COMPANY_COLUMNS =
-  'id, owner_id, cnpj, razao_social, nome_fantasia, municipio, uf, padrao_xml, settings';
+  'id, owner_id, cnpj, razao_social, nome_fantasia, municipio, uf, padrao_xml, settings, dmed_declarante';
 
 /** Mirrors the database CHECK constraints (migration 20261202000003), with margin. */
 export const COMPANY_TEXT_LIMITS = { razaoSocial: 150, nomeFantasia: 150, municipio: 80 } as const;
@@ -65,6 +69,7 @@ function mapCompanyRow(row: CompanyRow): CompanyRecord {
     uf: row.uf ?? undefined,
     padraoXml: row.padrao_xml,
     settings: normalizeParserSettings(row.settings),
+    dmedDeclarante: normalizeDmedDeclarante(row.dmed_declarante),
   };
 }
 
@@ -114,6 +119,7 @@ export async function upsertCompany(input: CompanyInput): Promise<CompanyRecord>
     uf: ufClean || null,
     padrao_xml: input.padraoXml,
     ...(input.settings ? { settings: normalizeParserSettings(input.settings) } : {}),
+    ...(input.dmedDeclarante ? { dmed_declarante: normalizeDmedDeclarante(input.dmedDeclarante) } : {}),
   };
 
   const query = input.id
@@ -130,6 +136,18 @@ export async function upsertCompany(input: CompanyInput): Promise<CompanyRecord>
   }
 
   return mapCompanyRow(data as CompanyRow);
+}
+
+/** Atualiza só os dados da Dmed de uma empresa (usado pela tela de gerar o .txt). */
+export async function updateCompanyDmedDeclarante(id: string, declarante: DmedDeclarante): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client
+    .from('companies')
+    .update({ dmed_declarante: normalizeDmedDeclarante(declarante) })
+    .eq('id', id);
+  if (error) {
+    throw new Error(dataErrorMessage(error, 'salvar os dados da Dmed da empresa'));
+  }
 }
 
 export async function deleteCompany(id: string): Promise<void> {
