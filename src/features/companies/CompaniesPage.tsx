@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Building2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { PageHeader } from '@/components/PageHeader';
+import { toast } from '@/lib/toast';
 import { EmptyState, ListSkeleton } from '@/components/StateViews';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -344,6 +345,7 @@ export function CompaniesPage({ initialCompanies, onCompaniesChanged }: Companie
 
   const handleSave = async (data: CompanyInput) => {
     await upsertCompany(data);
+    toast(data.id ? 'Empresa atualizada' : 'Empresa cadastrada', { description: data.razaoSocial });
     setDialogOpen(false);
     setEditing(null);
     const items = await loadList();
@@ -361,6 +363,7 @@ export function CompaniesPage({ initialCompanies, onCompaniesChanged }: Companie
     setError(null);
     try {
       await deleteCompany(company.id);
+      toast('Empresa excluída', { description: company.razaoSocial });
       const items = await loadList();
       await onCompaniesChanged?.(items);
     } catch (err) {

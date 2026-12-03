@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { FileSpreadsheet, Trash2, UploadCloud } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { PageHeader } from '@/components/PageHeader';
+import { toast } from '@/lib/toast';
 import { EmptyState, ListSkeleton } from '@/components/StateViews';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -331,6 +332,7 @@ export function TemplatesPage({
       dataStartRow: payload.dataStartRow,
       mappings: payload.mappings,
     });
+    toast('Modelo salvo', { description: payload.name });
     setPending(null);
     const items = await loadList();
     await onTemplatesChanged?.(items);
@@ -347,6 +349,7 @@ export function TemplatesPage({
     setError(null);
     try {
       await deleteTemplate(template.id, template.storagePath);
+      toast('Modelo excluído', { description: template.name });
       const items = await loadList();
       await onTemplatesChanged?.(items);
     } catch (err) {

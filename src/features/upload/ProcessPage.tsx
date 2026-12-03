@@ -22,6 +22,7 @@ import {
   prefetchWhenIdle,
 } from '@/lib/lazyModules';
 import { PageHeader } from '@/components/PageHeader';
+import { toast } from '@/lib/toast';
 import { AuditGrid, type EditableDmedField } from '@/features/grid/AuditGrid';
 import { SummaryCards } from '@/features/upload/SummaryCards';
 import { UploadPanel } from '@/features/upload/UploadPanel';
@@ -290,6 +291,7 @@ export function ProcessPage({
     const csv = exportDmedCsv(rows, activeTemplateConfig);
     const filename = buildExportFilename(exportCompanyLabel, 'csv');
     triggerBrowserDownload(csv, filename, 'text/csv;charset=utf-8');
+    toast('CSV exportado', { description: filename });
   };
 
   const handleExportAudit = async () => {
@@ -305,6 +307,7 @@ export function ProcessPage({
         filename,
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
+      toast('Relatório de auditoria exportado', { description: filename });
     } catch (err) {
       setExportError(
         err instanceof Error ? err.message : 'Falha ao gerar o relatório de auditoria.',
@@ -343,6 +346,7 @@ export function ProcessPage({
         filename,
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       );
+      toast('Planilha XLSX exportada', { description: filename });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Falha ao gerar arquivo XLSX para exportação.';
