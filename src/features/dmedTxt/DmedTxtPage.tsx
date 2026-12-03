@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Loader2, XCircle } from 'lucide-react';
+import { PageHeader } from '@/components/PageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -148,6 +149,23 @@ function declaranteFromForm(f: FormState): DmedDeclarante {
   });
 }
 
+/** Card title with the step number, so the page reads as a short sequence. */
+function StepTitle({ step, children }: { step: number; children: ReactNode }) {
+  return (
+    <CardTitle className="flex items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 font-mono text-xs font-medium text-white"
+      >
+        {step}
+      </span>
+      {children}
+    </CardTitle>
+  );
+}
+
+const CHECKBOX_CLASS = 'h-4 w-4 shrink-0 cursor-pointer accent-slate-900';
+
 export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }: DmedTxtPageProps) {
   const [companyId, setCompanyId] = useState('');
   const [templateValue, setTemplateValue] = useState('__default__');
@@ -160,6 +178,7 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
   const [saveState, setSaveState] = useState<{ status: 'idle' | 'saving' | 'saved' } | { status: 'error'; message: string }>({ status: 'idle' });
 
   const company = useMemo(() => companies.find((c) => c.id === companyId), [companies, companyId]);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   const templateOptions = useMemo(
     () => templates.filter((t) => !companyId || !t.companyId || t.companyId === companyId),
@@ -254,6 +273,11 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
       setSheet(read);
       const generated = gerarDmedTxt(read.entries, info, { totalPlanilhaCents: read.totalPlanilhaCents });
       setResult({ ...generated, issues: [...read.issues, ...generated.issues], txt: read.issues.some((i) => i.nivel === 'erro') ? undefined : generated.txt });
+      // Bring the buttons and the outcome into view: on long forms they sit below the fold
+      window.requestAnimationFrame(() => {
+        const el = resultRef.current;
+        if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     } catch (err) {
       setResult(null);
       setFileError(err instanceof Error ? err.message : 'Falha ao ler a planilha.');
@@ -289,17 +313,19 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-5 sm:space-y-6">
+      <PageHeader
+        eyebrow="Etapa 2 de 2 · Arquivo para a Receita"
+        title="Gerar Dmed (.txt)"
+        description="Envie a planilha já corrigida. O DmedCheck confere CPFs, valores e totais e gera o arquivo para importar no programa da Dmed da Receita (PGD Dmed). A planilha não sai do navegador."
+      />
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle>Gerar arquivo da Dmed (.txt)</CardTitle>
-          <CardDescription>
-            Envie a planilha já corrigida. O DmedCheck confere CPFs, valores e totais e gera o arquivo para importar no
-            programa da Dmed da Receita (PGD Dmed). A planilha não sai do navegador.
-          </CardDescription>
+          <StepTitle step={1}>Planilha corrigida</StepTitle>
+          <CardDescription>Escolha a empresa, o modelo e a planilha que voltou corrigida dos emitentes.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid items-end gap-4 md:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="dmed-company">Empresa</Label>
               <select id="dmed-company" className={SELECT_CLASS} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
@@ -326,12 +352,21 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
               <Label htmlFor="dmed-file">Planilha corrigida (.xlsx)</Label>
               <label
                 htmlFor="dmed-file"
-                className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-slate-300 bg-white px-3 text-sm text-slate-600 hover:border-slate-400"
+                className={
+                  file
+                    ? 'flex h-9 cursor-pointer items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 text-sm font-medium text-emerald-700 transition-colors hover:border-emerald-500 pointer-coarse:h-11'
+                    : 'flex h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-slate-300 bg-white px-3 text-sm text-slate-600 transition-colors hover:border-slate-400 hover:bg-slate-50 pointer-coarse:h-11'
+                }
+                title={file ? `${file.name}. Clique para trocar` : undefined}
               >
-                <FileSpreadsheet className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                {file ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                ) : (
+                  <FileSpreadsheet className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                )}
                 <span className="truncate">{file ? file.name : 'Escolher arquivo'}</span>
+                <input id="dmed-file" type="file" accept=".xlsx" className="sr-only" onChange={(e) => void handleFile(e)} />
               </label>
-              <input id="dmed-file" type="file" accept=".xlsx" className="sr-only" onChange={(e) => void handleFile(e)} />
             </div>
           </div>
           {fileError && (
@@ -344,14 +379,14 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
 
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Declaração</CardTitle>
+          <StepTitle step={2}>Declaração</StepTitle>
           <CardDescription>
             Dados que não estão na planilha. Ao escolher a empresa, vêm do cadastro dela (menu Empresas).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-4">
-            <div className="space-y-1.5">
+          <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="dmed-anoReferencia">Programa da Receita</Label>
               <select
                 id="dmed-anoReferencia"
@@ -391,20 +426,22 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
                 ))}
               </select>
             </div>
-            <div className="flex items-end gap-2 pb-2">
-              <input
-                id="dmed-retificadora"
-                type="checkbox"
-                checked={form.retificadora}
-                onChange={(e) => update('retificadora', e.target.checked)}
-              />
-              <Label htmlFor="dmed-retificadora">Retificadora</Label>
-            </div>
-            {form.retificadora && field('numeroRecibo', { inputMode: 'numeric', maxLength: 20 })}
-            <div className="flex items-end gap-2 pb-2">
+            <div className="flex flex-wrap gap-x-5 gap-y-1 sm:col-span-2 lg:col-span-1 lg:flex-col">
+              <div className="flex items-center gap-2 py-1 pointer-coarse:py-2">
+                <input
+                  id="dmed-retificadora"
+                  type="checkbox"
+                  className={CHECKBOX_CLASS}
+                  checked={form.retificadora}
+                  onChange={(e) => update('retificadora', e.target.checked)}
+                />
+                <Label htmlFor="dmed-retificadora" className="cursor-pointer">Retificadora</Label>
+              </div>
+              <div className="flex items-center gap-2 py-1 pointer-coarse:py-2">
               <input
                 id="dmed-situacao"
                 type="checkbox"
+                className={CHECKBOX_CLASS}
                 checked={form.situacaoEspecial}
                 onChange={(e) => {
                   update('situacaoEspecial', e.target.checked);
@@ -412,8 +449,10 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
                   update('anoCalendario', String(Math.min(Math.max(Number(form.anoCalendario), min), max)));
                 }}
               />
-              <Label htmlFor="dmed-situacao">Situação especial</Label>
+              <Label htmlFor="dmed-situacao" className="cursor-pointer">Situação especial</Label>
+              </div>
             </div>
+            {form.retificadora && field('numeroRecibo', { inputMode: 'numeric', maxLength: 20 })}
             {form.situacaoEspecial && field('dataEvento', { placeholder: 'DD/MM/AAAA', maxLength: 10 })}
           </div>
           {Number(form.anoReferencia) > PGD_DMED_PUBLICADO ? (
@@ -428,35 +467,46 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
             </Alert>
           ) : null}
 
-          <div>
-            <h3 className="mb-3 text-sm font-semibold text-slate-700">Declarante (prestador de serviço de saúde)</h3>
-            <div className="grid gap-4 md:grid-cols-4">
-              {field('cnpj', { inputMode: 'numeric', maxLength: 18 })}
-              <div className="md:col-span-2">{field('nomeEmpresarial', { maxLength: 150 })}</div>
-              {field('cnes', { inputMode: 'numeric', maxLength: 7, optional: true })}
-              {field('cpfResponsavelCnpj', { inputMode: 'numeric', maxLength: 14 })}
+          <div className="border-t border-slate-100 pt-5">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">Declarante (prestador de serviço de saúde)</h3>
+            <div className="grid grid-cols-2 items-end gap-4 md:grid-cols-4">
+              <div className="col-span-2 md:col-span-1">{field('cnpj', { inputMode: 'numeric', maxLength: 18 })}</div>
+              <div className="col-span-2">{field('nomeEmpresarial', { maxLength: 150 })}</div>
+              <div className="col-span-2 md:col-span-1">{field('cnes', { inputMode: 'numeric', maxLength: 7, optional: true })}</div>
+              <div className="col-span-2 md:col-span-1">{field('cpfResponsavelCnpj', { inputMode: 'numeric', maxLength: 14 })}</div>
             </div>
           </div>
 
-          <div>
-            <h3 className="mb-3 text-sm font-semibold text-slate-700">Responsável pelo preenchimento</h3>
-            <div className="grid gap-4 md:grid-cols-4">
-              {field('respoCpf', { inputMode: 'numeric', maxLength: 14 })}
-              <div className="md:col-span-3">{field('respoNome', { maxLength: 60 })}</div>
+          <div className="border-t border-slate-100 pt-5">
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">Responsável pelo preenchimento</h3>
+            <div className="grid grid-cols-2 items-end gap-4 md:grid-cols-4">
+              <div className="col-span-2 md:col-span-1">{field('respoCpf', { inputMode: 'numeric', maxLength: 14 })}</div>
+              <div className="col-span-2 md:col-span-3">{field('respoNome', { maxLength: 60 })}</div>
               {field('respoDdd', { inputMode: 'numeric', maxLength: 2 })}
               {field('respoTelefone', { inputMode: 'numeric', maxLength: 10 })}
               {field('respoRamal', { inputMode: 'numeric', maxLength: 6, optional: true })}
               {field('respoFax', { inputMode: 'numeric', maxLength: 10, optional: true })}
-              <div className="md:col-span-2">{field('respoEmail', { inputMode: 'email', maxLength: 50, optional: true })}</div>
+              <div className="col-span-2">{field('respoEmail', { inputMode: 'email', maxLength: 50, optional: true })}</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={() => void handleValidate()} disabled={!file || busy}>
+          <div
+            ref={resultRef}
+            className="flex scroll-mt-32 flex-col md:scroll-mt-20 gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:flex-wrap sm:items-center"
+          >
+            <Button
+              variant={result?.txt ? 'outline' : 'default'}
+              onClick={() => void handleValidate()}
+              disabled={!file || busy}
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {busy ? 'Conferindo...' : 'Conferir e gerar'}
             </Button>
+            {!file && (
+              <p className="text-sm text-slate-500">Escolha a planilha corrigida no passo 1 para conferir.</p>
+            )}
             {result?.txt && (
-              <Button variant="outline" onClick={handleDownload}>
+              <Button onClick={handleDownload} className="animate-rise-in">
                 <Download className="h-4 w-4" strokeWidth={1.5} />
                 Baixar {dmedTxtFilename(toInfo(form))}
               </Button>
@@ -484,7 +534,7 @@ export function DmedTxtPage({ companies = [], templates = [], onSaveDeclarante }
       </Card>
 
       {result && (
-        <Card>
+        <Card className={result.txt ? 'animate-rise-in border-emerald-200' : 'animate-rise-in border-red-200'}>
           <CardHeader className="pb-4">
             <CardTitle className="flex items-center gap-2 text-base">
               {result.txt ? (
@@ -564,17 +614,17 @@ function ResponsavelRows({ r }: { r: DmedTxtResult['responsaveis'][number] }) {
   return (
     <>
       <tr className="border-t border-slate-100">
-        <td className="px-3 py-1.5 font-mono text-xs">{formatCpf(r.cpf)}</td>
+        <td className="px-3 py-1.5 font-mono text-xs whitespace-nowrap">{formatCpf(r.cpf)}</td>
         <td className="px-3 py-1.5 font-medium">{r.nome}</td>
-        <td className="px-3 py-1.5 text-right tabular-nums">{r.valorProprioCents ? formatBrl(r.valorProprioCents) : '—'}</td>
+        <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">{r.valorProprioCents ? formatBrl(r.valorProprioCents) : '—'}</td>
       </tr>
       {r.beneficiarios.map((b, idx) => (
         <tr key={idx} className="text-slate-600">
-          <td className="px-3 py-1 pl-8 font-mono text-xs">
+          <td className="px-3 py-1 pl-8 font-mono text-xs whitespace-nowrap">
             {b.cpf ? formatCpf(b.cpf) : b.nascimento ? `nasc. ${b.nascimento.slice(6)}/${b.nascimento.slice(4, 6)}/${b.nascimento.slice(0, 4)}` : ''}
           </td>
           <td className="px-3 py-1 pl-8">↳ {b.nome}</td>
-          <td className="px-3 py-1 text-right tabular-nums">{formatBrl(b.valorCents)}</td>
+          <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums">{formatBrl(b.valorCents)}</td>
         </tr>
       ))}
     </>
