@@ -33,6 +33,7 @@ export function SummaryCards({ stats, liveReviewCount }: SummaryCardsProps) {
       label: 'Revisão sugerida',
       value: String(liveReviewCount),
       accent: liveReviewCount > 0 ? 'text-amber-700' : 'text-slate-900',
+      highlight: liveReviewCount > 0,
     },
     {
       testId: 'summary-valor-total',
@@ -44,18 +45,32 @@ export function SummaryCards({ stats, liveReviewCount }: SummaryCardsProps) {
   ] as const;
 
   return (
-    <section aria-label="Resumo do processamento" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+    <section
+      aria-label="Resumo do processamento"
+      className="animate-rise-in grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6"
+    >
       {items.map((item) => (
         <Card
           key={item.testId}
           data-testid={item.testId}
-          className={cn('wide' in item && 'sm:col-span-2 lg:col-span-2')}
+          className={cn(
+            'transition-colors',
+            'wide' in item && 'col-span-2',
+            'highlight' in item && item.highlight && 'border-amber-200 bg-amber-50',
+          )}
         >
-          <CardHeader className="p-4 pb-1">
-            <CardTitle className="text-[13px] font-normal text-slate-500">{item.label}</CardTitle>
+          <CardHeader className="p-3 pb-1 sm:p-4 sm:pb-1">
+            <CardTitle className="text-xs font-normal tracking-normal text-slate-500 sm:text-[13px]">
+              {item.label}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-1">
-            <p className={cn('font-mono text-[28px] leading-none font-medium tabular-nums', item.accent)}>
+          <CardContent className="p-3 pt-1 sm:p-4 sm:pt-1">
+            <p
+              className={cn(
+                'font-mono text-2xl leading-none font-medium tabular-nums sm:text-[28px]',
+                item.accent,
+              )}
+            >
               {item.value}
             </p>
           </CardContent>

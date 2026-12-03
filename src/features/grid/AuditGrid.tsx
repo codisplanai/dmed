@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Download,
   FileSpreadsheet,
+  Loader2,
   Plus,
   RotateCcw,
   Trash2,
@@ -496,48 +497,59 @@ export function AuditGrid({
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <CardTitle>
-              Grade de Conferência DMED (
-              {filter === 'todos'
-                ? `${rows.length} linha${rows.length === 1 ? '' : 's'}`
-                : `${visibleRows.length} de ${rows.length} linha${rows.length === 1 ? '' : 's'}`}
-              )
+              Grade de conferência{' '}
+              <span className="font-normal text-slate-500">
+                {filter === 'todos'
+                  ? `· ${rows.length} linha${rows.length === 1 ? '' : 's'}`
+                  : `· ${visibleRows.length} de ${rows.length} linha${rows.length === 1 ? '' : 's'}`}
+              </span>
             </CardTitle>
             {isDirty && <Badge variant="warning">Editado manualmente</Badge>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleAddRow}>
-              <Plus className="h-4 w-4" />
-              Adicionar linha
-            </Button>
+            <div role="group" aria-label="Editar lote" className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={handleAddRow}>
+                <Plus className="h-4 w-4" />
+                Adicionar linha
+              </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!hasFilesInMemory || isProcessing}
-              onClick={onReprocess}
-            >
-              <RotateCcw className="h-4 w-4" />
-              Reprocessar
-            </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!hasFilesInMemory || isProcessing}
+                onClick={onReprocess}
+              >
+                <RotateCcw className={cn('h-4 w-4', isProcessing && 'animate-spin')} />
+                Reprocessar
+              </Button>
+            </div>
 
-            <Button variant="outline" size="sm" onClick={onExportAudit}>
-              <FileSpreadsheet className="h-4 w-4" />
-              Relatório Auditoria
-            </Button>
+            <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
 
-            <Button variant="outline" size="sm" onClick={onExportCsv} disabled={rows.length === 0}>
-              <Download className="h-4 w-4" />
-              Exportar CSV
-            </Button>
+            <div role="group" aria-label="Exportar" className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={onExportAudit}>
+                <FileSpreadsheet className="h-4 w-4" />
+                Relatório Auditoria
+              </Button>
 
-            <Button size="sm" onClick={onExportXlsx} disabled={rows.length === 0 || isExportingXlsx}>
-              <Download className="h-4 w-4" />
-              {isExportingXlsx ? 'Gerando XLSX...' : 'Exportar XLSX'}
-            </Button>
+              <Button variant="outline" size="sm" onClick={onExportCsv} disabled={rows.length === 0}>
+                <Download className="h-4 w-4" />
+                Exportar CSV
+              </Button>
+
+              <Button size="sm" onClick={onExportXlsx} disabled={rows.length === 0 || isExportingXlsx}>
+                {isExportingXlsx ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                {isExportingXlsx ? 'Gerando XLSX...' : 'Exportar XLSX'}
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
@@ -548,7 +560,11 @@ export function AuditGrid({
             </Alert>
           )}
 
-          <div role="group" aria-label="Filtrar linhas" className="flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label="Filtrar linhas"
+            className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+          >
             {ROW_FILTERS.map(({ value, label }) => {
               const active = filter === value;
               return (
@@ -556,6 +572,7 @@ export function AuditGrid({
                   key={value}
                   type="button"
                   size="sm"
+                  className="shrink-0"
                   variant={active ? 'default' : 'outline'}
                   aria-pressed={active}
                   onClick={() => setFilter(value)}
@@ -566,7 +583,11 @@ export function AuditGrid({
             })}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <p className="text-xs text-slate-500 lg:hidden">
+            Deslize a tabela para o lado para ver todas as colunas. Toque no número da nota para editá-la.
+          </p>
+
+          <div className="overflow-x-auto overscroll-x-contain rounded-lg border border-slate-200">
             <table className="w-full min-w-[1180px] table-fixed border-collapse text-left text-xs">
               {/* Fixed widths for figures; names share the remaining space */}
               <colgroup>

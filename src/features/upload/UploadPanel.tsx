@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type DragEvent } from 'react';
-import { FileSpreadsheet, UploadCloud, X } from 'lucide-react';
+import { FileSpreadsheet, Loader2, UploadCloud, X } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -99,9 +99,9 @@ export function UploadPanel({
   return (
     <Card>
       <CardHeader className="pb-4">
-        <CardTitle>Extração de NFS-e para DMED</CardTitle>
+        <CardTitle>Enviar notas</CardTitle>
         <CardDescription>
-          Escolha a empresa e o modelo e envie os XMLs ou um .zip. Nenhum XML ou dado de paciente sai do navegador
+          Escolha a empresa e o modelo de planilha e envie os XMLs das NFS-e ou um .zip.
         </CardDescription>
       </CardHeader>
 
@@ -150,7 +150,7 @@ export function UploadPanel({
             <div className="flex items-center gap-2">
               <label
                 htmlFor="local-template-input"
-                className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 focus-within:ring-3 focus-within:ring-slate-900/15 pointer-coarse:h-11"
               >
                 <FileSpreadsheet className="h-4 w-4 text-slate-500" />
                 <span className="truncate">
@@ -206,29 +206,64 @@ export function UploadPanel({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
+          aria-busy={isProcessing}
           className={cn(
-            'flex cursor-pointer items-center justify-center rounded-lg border border-dashed text-center transition-colors',
-            compact ? 'flex-row gap-3 px-4 py-3' : 'flex-col gap-2 px-6 py-8',
+            'group flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed text-center transition-[border-color,background-color] duration-150 focus-within:ring-3 focus-within:ring-slate-900/15',
+            compact
+              ? 'flex-col gap-1 px-4 py-3 sm:flex-row sm:gap-3'
+              : 'flex-col gap-3 px-6 py-8 sm:py-10',
             isDragging
               ? 'border-slate-900 bg-slate-100'
-              : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50',
-            isProcessing && 'pointer-events-none opacity-60',
+              : 'border-slate-200 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50',
+            isProcessing && 'pointer-events-none',
           )}
         >
-          <UploadCloud
-            className={cn('shrink-0 text-slate-500', compact ? 'h-4 w-4' : 'h-6 w-6')}
-            strokeWidth={1.5}
-          />
-          <span className="text-sm font-medium text-slate-900">
-            {isProcessing
-              ? 'Processando arquivos no navegador…'
-              : 'Arraste arquivos .xml ou .zip aqui ou clique para selecionar'}
+          {!compact && (
+            <span
+              className={cn(
+                'flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition-transform duration-150',
+                isDragging ? 'scale-110' : 'group-hover:-translate-y-0.5',
+              )}
+            >
+              {isProcessing ? (
+                <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <UploadCloud className="h-5 w-5" strokeWidth={1.75} />
+              )}
+            </span>
+          )}
+          {compact &&
+            (isProcessing ? (
+              <Loader2 className="hidden h-4 w-4 shrink-0 animate-spin text-slate-500 sm:block" />
+            ) : (
+              <UploadCloud className="hidden h-4 w-4 shrink-0 text-slate-500 sm:block" strokeWidth={1.5} />
+            ))}
+          <span className="space-y-1">
+            <span className="block text-sm font-medium text-slate-900">
+              {isProcessing ? (
+                'Processando arquivos no navegador…'
+              ) : isDragging ? (
+                'Solte os arquivos para processar'
+              ) : (
+                <>
+                  Arraste arquivos .xml ou .zip aqui ou{' '}
+                  <span className="underline decoration-slate-300 underline-offset-4 group-hover:decoration-slate-900">
+                    clique para selecionar
+                  </span>
+                </>
+              )}
+            </span>
+            {!compact && (
+              <span className="block text-xs text-slate-500">
+                Layouts ABRASF e Padrão Nacional, inclusive vários XMLs dentro de um .zip
+              </span>
+            )}
           </span>
-          <span className="text-xs text-slate-500">
-            {compact
-              ? `${retainedFilesCount} arquivo${retainedFilesCount === 1 ? '' : 's'} em memória · enviar outro lote substitui o atual`
-              : 'Layouts ABRASF e Padrão Nacional, inclusive vários XMLs dentro de um .zip'}
-          </span>
+          {compact && (
+            <span className="text-xs text-slate-500">
+              {`${retainedFilesCount} arquivo${retainedFilesCount === 1 ? '' : 's'} em memória · enviar outro lote substitui o atual`}
+            </span>
+          )}
           <input
             id="xml-upload-input"
             type="file"

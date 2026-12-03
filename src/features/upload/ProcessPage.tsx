@@ -21,6 +21,7 @@ import {
   loadXlsxTemplateExport,
   prefetchWhenIdle,
 } from '@/lib/lazyModules';
+import { PageHeader } from '@/components/PageHeader';
 import { AuditGrid, type EditableDmedField } from '@/features/grid/AuditGrid';
 import { SummaryCards } from '@/features/upload/SummaryCards';
 import { UploadPanel } from '@/features/upload/UploadPanel';
@@ -357,7 +358,12 @@ export function ProcessPage({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        eyebrow="Etapa 1 de 2 · Conferência"
+        title="Processar XMLs"
+        description="Leia as NFS-e, confira as notas na grade e exporte a planilha da Dmed para corrigir com os emitentes. Nenhum XML ou dado de paciente sai do navegador."
+      />
       <UploadPanel
         companies={companies}
         selectedCompanyId={selectedCompanyId}
