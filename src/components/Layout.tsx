@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Processar XMLs' },
   { to: '/empresas', label: 'Empresas' },
   { to: '/modelos', label: 'Modelos' },
+  { to: '/gerar-dmed', label: 'Gerar Dmed (.txt)' },
 ] as const;
 
 export type LayoutProps = {

@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { digitsOnly, formatCnpj, isValidCnpj } from '@/engine/br';
+import { normalizeDmedDeclarante, type DmedDeclarante } from '@/dmed/declarante';
+import { digitsOnly, formatCnpj, isValidCnpj, isValidCpf } from '@/engine/br';
 import { normalizeParserSettings } from '@/engine/settings';
 import {
   deleteCompany,
@@ -61,6 +62,9 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
   const [dividirMultiplosDependentes, setDividirMultiplosDependentes] = useState(
     initialSettings.dividirMultiplosDependentes,
   );
+  const [dmed, setDmed] = useState<DmedDeclarante>(() => normalizeDmedDeclarante(initial?.dmedDeclarante));
+  const setDmedField = (key: keyof DmedDeclarante, value: string) =>
+    setDmed((prev) => ({ ...prev, [key]: value }));
   const [cnpjError, setCnpjError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -88,6 +92,18 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
       return;
     }
 
+    const dmedClean = normalizeDmedDeclarante(dmed);
+    for (const [key, label] of [
+      ['cpfResponsavelCnpj', 'CPF do responsável legal da empresa'],
+      ['respoCpf', 'CPF de quem preenche a Dmed'],
+    ] as const) {
+      const value = dmedClean[key];
+      if (value && !isValidCpf(value)) {
+        setFormError(`${label} inválido.`);
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       await onSubmit({
@@ -99,6 +115,7 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
         uf: cleanUf || undefined,
         padraoXml,
         settings: { ...initialSettings, dividirMultiplosDependentes },
+        dmedDeclarante: dmedClean,
       });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Falha ao salvar empresa.');
@@ -224,6 +241,26 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
         </label>
       </fieldset>
 
+      <fieldset className="space-y-3 rounded-md border p-3">
+        <legend className="px-1 text-sm font-medium">Dados para o arquivo da Dmed (.txt)</legend>
+        <p className="text-xs text-slate-500">
+          Opcional. Preenche automaticamente a tela &quot;Gerar Dmed (.txt)&quot;.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <DmedInput id="company-dmed-cnes" label="CNES" value={dmed.cnes} onChange={(v) => setDmedField('cnes', v)} maxLength={7} numeric />
+          <DmedInput id="company-dmed-cpf-resp" label="CPF do responsável legal da empresa" value={dmed.cpfResponsavelCnpj} onChange={(v) => setDmedField('cpfResponsavelCnpj', v)} maxLength={14} numeric />
+          <DmedInput id="company-dmed-respo-cpf" label="CPF de quem preenche a Dmed" value={dmed.respoCpf} onChange={(v) => setDmedField('respoCpf', v)} maxLength={14} numeric />
+          <DmedInput id="company-dmed-respo-nome" label="Nome de quem preenche" value={dmed.respoNome} onChange={(v) => setDmedField('respoNome', v)} maxLength={60} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <DmedInput id="company-dmed-ddd" label="DDD" value={dmed.respoDdd} onChange={(v) => setDmedField('respoDdd', v)} maxLength={2} numeric />
+          <DmedInput id="company-dmed-telefone" label="Telefone" value={dmed.respoTelefone} onChange={(v) => setDmedField('respoTelefone', v)} maxLength={10} numeric />
+          <DmedInput id="company-dmed-ramal" label="Ramal" value={dmed.respoRamal} onChange={(v) => setDmedField('respoRamal', v)} maxLength={6} numeric />
+          <DmedInput id="company-dmed-fax" label="Fax" value={dmed.respoFax} onChange={(v) => setDmedField('respoFax', v)} maxLength={10} numeric />
+        </div>
+        <DmedInput id="company-dmed-email" label="E-mail de quem preenche" value={dmed.respoEmail} onChange={(v) => setDmedField('respoEmail', v)} maxLength={50} />
+      </fieldset>
+
       <div className="flex justify-end gap-2 pt-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
@@ -235,6 +272,35 @@ export function CompanyForm({ initial, onSubmit, onCancel }: CompanyFormProps) {
         </Button>
       </div>
     </form>
+  );
+}
+
+function DmedInput({
+  id,
+  label,
+  value,
+  onChange,
+  maxLength,
+  numeric,
+}: {
+  id: string;
+  label: string;
+  value: string | undefined;
+  onChange: (value: string) => void;
+  maxLength: number;
+  numeric?: boolean;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value ?? ''}
+        maxLength={maxLength}
+        inputMode={numeric ? 'numeric' : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
   );
 }
 
@@ -397,7 +463,7 @@ export function CompaniesPage({ onCompaniesChanged }: CompaniesPageProps) {
           if (!open) setEditing(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar empresa' : 'Nova empresa'}</DialogTitle>
             <DialogDescription>

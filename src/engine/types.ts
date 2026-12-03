@@ -1,3 +1,5 @@
+import type { DmedDeclarante } from '@/dmed/declarante';
+
 export type DmedField =
   | 'nota'
   | 'cpf_titular'
@@ -130,6 +132,8 @@ export interface CompanyOption {
   razaoSocial: string;
   nomeFantasia?: string;
   settings?: ParserSettings;
+  /** Dados fixos para o .txt da Dmed (ver src/dmed/declarante.ts). */
+  dmedDeclarante?: DmedDeclarante;
 }
 
 export type TemplateOption = TemplateConfig & {
