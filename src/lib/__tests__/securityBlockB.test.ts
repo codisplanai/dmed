@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js';
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { expandUploadedFiles } from '@/engine/batch';
@@ -63,6 +64,38 @@ describe('neutral error messages (point 12)', () => {
   it('sign-up hides whether the e-mail already exists', () => {
     expect(signUpErrorMessage({ code: 'user_already_exists', message: 'User already registered' })).toBeNull();
     expect(signUpErrorMessage({ code: 'weak_password' })).toMatch(/senha fraca/i);
+  });
+
+  it.each([
+    ['no network', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['503', () => Promise.resolve(new Response('{"message":"unavailable"}', { status: 503 }))],
+    ['540 (project paused)', () => Promise.resolve(new Response('{"message":"Project paused"}', { status: 540 }))],
+    ['540 with an HTML body', () => Promise.resolve(new Response('<html></html>', { status: 540 }))],
+  ])('server failure is not reported as a wrong password: %s', async (_name, fetchMock) => {
+    const client = createClient('https://example.supabase.co', 'anon', {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: fetchMock },
+    });
+    const credentials = { email: 'a@clinica.com.br', password: 'abc12345' };
+    const signIn = await client.auth.signInWithPassword(credentials);
+    expect(signInErrorMessage(signIn.error)).toMatch(/servidor indisponível/i);
+    const signUp = await client.auth.signUp(credentials);
+    expect(signUpErrorMessage(signUp.error)).toMatch(/servidor indisponível/i);
+  });
+
+  it('a refused password answered by the real client keeps the neutral text', async () => {
+    const client = createClient('https://example.supabase.co', 'anon', {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async () =>
+          new Response('{"code":"invalid_credentials","message":"Invalid login credentials"}', {
+            status: 400,
+            headers: { 'x-supabase-api-version': '2024-01-01' },
+          }),
+      },
+    });
+    const { error } = await client.auth.signInWithPassword({ email: 'a@clinica.com.br', password: 'x' });
+    expect(signInErrorMessage(error)).toBe('E-mail ou senha inválidos.');
   });
 
   it('database and storage errors do not leak table or constraint names', () => {

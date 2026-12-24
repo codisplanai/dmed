@@ -6,6 +6,7 @@
  */
 type SupabaseLikeError =
   | {
+      name?: string;
       message?: string;
       code?: string;
       status?: number;
@@ -16,6 +17,9 @@ type SupabaseLikeError =
 
 const RATE_LIMITED = 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
 
+const SERVER_UNAVAILABLE =
+  'Servidor indisponível no momento. Verifique sua internet e tente novamente em alguns minutos.';
+
 /** Shown for every sign-up outcome that could reveal whether the e-mail exists. */
 export const SIGNUP_NEUTRAL_INFO =
   'Se o e-mail puder ser cadastrado, você receberá um link de confirmação. Verifique sua caixa de entrada.';
@@ -24,8 +28,18 @@ function isRateLimited(err: SupabaseLikeError): boolean {
   return err?.status === 429 || Boolean(err?.code?.startsWith('over_'));
 }
 
+/**
+ * The Auth server never answered or answered with a failure of its own (no
+ * network, project paused, 5xx), so nothing was checked about the credentials.
+ */
+function isServerUnavailable(err: SupabaseLikeError): boolean {
+  if (err?.name === 'AuthRetryableFetchError' || err?.name === 'AuthUnknownError') return true;
+  return err?.status === 0 || (err?.status ?? 0) >= 500;
+}
+
 export function signInErrorMessage(err: SupabaseLikeError): string {
   if (isRateLimited(err)) return RATE_LIMITED;
+  if (isServerUnavailable(err)) return SERVER_UNAVAILABLE;
   if (err?.code === 'email_not_confirmed') {
     return 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.';
   }
@@ -35,6 +49,7 @@ export function signInErrorMessage(err: SupabaseLikeError): string {
 /** Returns an error text, or null when the outcome must be reported as the neutral info. */
 export function signUpErrorMessage(err: SupabaseLikeError): string | null {
   if (isRateLimited(err)) return RATE_LIMITED;
+  if (isServerUnavailable(err)) return SERVER_UNAVAILABLE;
   if (err?.code === 'user_already_exists' || err?.code === 'email_exists') return null;
   if (err?.code === 'weak_password') {
     return 'Senha fraca. Use pelo menos 8 caracteres, combinando letras, números e símbolos.';
